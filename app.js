@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-02.9';
+const BUILD = '2026-12-02.10';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -461,6 +461,7 @@ async function openProject(id) {
 }
 
 function go(mode, tid, focusPara) {
+  if (mode !== 'read') closeBar();
   view = { mode, topic: tid ?? null };
   $('.proj')?.classList.remove('drawer');
   render(); $('#main').scrollTop = 0;
@@ -556,8 +557,9 @@ function marginRead(p, n) {
 }
 function renderRead() {
   const nums = numbers();
+  const nar = NARROW();
   $('#col').innerHTML = live().map(p => `<div class="para ${p.t === 'h' ? 'h l' + p.lvl : ''} ${p.t === 'p' && !p.a.length ? 'un' : ''}" data-id="${p.id}">
-    <div class="txt" contenteditable="false" dir="rtl">${p.html}</div>${marginRead(p, nums[p.id])}</div>`).join('')
+    <div class="txt" contenteditable="false" dir="rtl">${p.html}</div>${nar ? (p.t === 'p' ? `<div class="mtags">${esc(p.a.map(tname).join(' · '))}</div>` : '') : marginRead(p, nums[p.id])}</div>`).join('')
     || '<div class="empty">אין פסקאות.</div>';
   bindParas($('#col'), true);
   $$('.para', $('#col')).forEach(bindMargin);
@@ -572,6 +574,15 @@ function renderRead() {
     el.addEventListener('dblclick', e => { if (!el.isContentEditable) startEdit(el, e.clientX, e.clientY); });
     el.addEventListener('blur', () => { el.contentEditable = 'false'; });
   });
+  if (NARROW()) {
+    $$('.para:not(.h)', $('#col')).forEach(row => row.addEventListener('click', e => {
+      if (e.target.closest('.txt')?.isContentEditable) return;
+      if (!getSelection().isCollapsed) return;
+      openBar(row.dataset.id);
+    }));
+    if (barPid && $(`.para[data-id="${barPid}"]`)) { $(`.para[data-id="${barPid}"]`).classList.add('act'); drawBar(); } else closeBar();
+    return;
+  }
   const keep = activePid && $(`.para[data-id="${activePid}"]:not(.h)`);
   setActive(keep ? activePid : (live().find(p => p.t === 'p' && !p.a.length) || live().find(p => p.t === 'p'))?.id, true);
 }
@@ -793,6 +804,111 @@ function paraMenu(btn, pid) {
     if (a === 'del') withUndo('נמחק – אפשר לשחזר מ"פסקאות שנמחקו"', () => { p.del = true; });
   };
 }
+
+
+/* ---------- mobile: bottom topic bar with voice ---------- */
+const NARROW = () => innerWidth <= 820;
+let barPid = null, barQ = '';
+function openBar(pid) {
+  barPid = pid; barQ = '';
+  $$('.para.act').forEach(x => x.classList.remove('act'));
+  const row = $(`.para[data-id="${pid}"]`); row?.classList.add('act');
+  drawBar();
+  requestAnimationFrame(() => {
+    const bar = $('#mbar'), main = $('#main'); if (!row || !bar) return;
+    const r = row.getBoundingClientRect(), barTop = bar.getBoundingClientRect().top;
+    if (r.bottom > barTop - 8 || r.top < main.getBoundingClientRect().top) main.scrollBy({ top: r.top - main.getBoundingClientRect().top - 12, behavior: 'smooth' });
+  });
+}
+function closeBar() { barPid = null; $('#mbar')?.remove(); $$('.para.act').forEach(x => x.classList.remove('act')); $('#main')?.classList.remove('withbar'); }
+function barStep(d) {
+  const rows = $$('.para:not(.h)'); const k = rows.findIndex(x => x.dataset.id === barPid);
+  const nx = rows[k + d]; if (nx) openBar(nx.dataset.id);
+}
+function drawBar() {
+  const p = para(barPid); if (!p) return closeBar();
+  let bar = $('#mbar');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'mbar'; $('.proj').append(bar); }
+  $('#main').classList.add('withbar');
+  const n = numbers()[p.id];
+  const q = barQ.trim();
+  const all = treeOrder();
+  let opts;
+  if (q) {
+    opts = all.filter(t => t.name.includes(q) && !p.a.includes(t.id)).map(t => ({ t }));
+    if (!P.topics.some(t => t.name === q)) opts.push({ create: q });
+  } else {
+    const rec = P.recent.map(topic).filter(Boolean);
+    opts = [...rec, ...all.filter(t => !rec.includes(t))].filter(t => !p.a.includes(t.id)).map(t => ({ t }));
+  }
+  const hasSR = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  bar.innerHTML = `
+    <div class="mb-top">
+      <button class="ib" id="mbPrev" aria-label="הפסקה הקודמת">${ic('back')}</button>
+      <span class="mb-n">פסקה ${n}</span>
+      <button class="ib" id="mbNext" aria-label="הפסקה הבאה" style="transform:scaleX(-1)">${ic('back')}</button>
+      <span style="flex:1"></span>
+      <button class="ib" id="mbMore" data-pop aria-label="אפשרויות פסקה">${ic('more')}</button>
+      <button class="ib" id="mbClose" aria-label="סגירה">${ic('x')}</button>
+    </div>
+    <div class="mb-chips">${p.a.length ? p.a.map(a => `<span class="mchip on"><span data-go="${a}">${esc(tname(a))}</span><button data-un="${a}" aria-label="ביטול שיוך">${ic('x')}</button></span>`).join('') : '<span class="mb-empty">עדיין בלי נושא</span>'}</div>
+    <div class="mb-in">
+      <button class="mic" id="mbMic" aria-label="הקלטת נושא בקול">${MIC}</button>
+      <input id="mbInput" placeholder="${hasSR ? 'אמור או הקלד נושא' : 'הקלד נושא'}" value="${esc(barQ)}" autocomplete="off" enterkeyhint="done">
+    </div>
+    <div class="mb-opts">${opts.map((o, i) => o.create
+      ? `<button class="mchip new" data-i="${i}">+ נושא חדש: ${esc(o.create)}</button>`
+      : `<button class="mchip" data-i="${i}">${esc(o.t.name)}</button>`).join('') || '<span class="mb-empty">אין עוד נושאים</span>'}</div>`;
+  const inp = $('#mbInput', bar);
+  const pick = i => { const o = opts[i]; if (!o) return; let tid; if (o.create) { const t = { id: uid(), name: o.create, idea: '', parent: null }; P.topics.push(t); tid = t.id; } else tid = o.t.id; assign(barPid, tid); barQ = ''; save(); refreshRow(barPid); renderSide(); drawBar(); };
+  $$('.mb-opts [data-i]', bar).forEach(b => b.onclick = () => pick(+b.dataset.i));
+  $$('[data-un]', bar).forEach(b => b.onclick = () => { const tid = b.dataset.un, nm = tname(tid), snap = clone(P); unassign(barPid, tid); save(); refreshRow(barPid); renderSide(); drawBar(); toast(`השיוך ל"${nm}" בוטל`, () => { P = snap; save(); render(); }); });
+  $$('[data-go]', bar).forEach(b => b.onclick = () => { closeBar(); go('topic', b.dataset.go); });
+  inp.oninput = () => { barQ = inp.value; const pos = inp.selectionStart; drawBar(); const ni = $('#mbInput'); ni.focus(); ni.setSelectionRange(pos, pos); };
+  inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (barQ.trim()) { pick(0); setTimeout(() => $('#mbInput')?.focus(), 0); } } };
+  $('#mbPrev', bar).onclick = () => barStep(-1);
+  $('#mbNext', bar).onclick = () => barStep(1);
+  $('#mbClose', bar).onclick = closeBar;
+  $('#mbMore', bar).onclick = () => paraMenu($('#mbMore'), barPid);
+  $('#mbMic', bar).onclick = () => listen(inp);
+}
+function refreshRow(pid) {
+  const row = $(`.para[data-id="${pid}"]`), p = para(pid); if (!row || !p) return;
+  row.classList.toggle('un', p.t === 'p' && !p.a.length);
+  const t = row.querySelector('.mtags'); if (t) t.textContent = p.a.map(tname).join(' · ');
+}
+const MIC = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+let rec = null;
+function norm(s) { return s.replace(/[.,!?;:"'״׳\-–]/g, '').replace(/\s+/g, ' ').trim(); }
+function lev(a, b) { const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]); for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[m][n]; }
+function bestTopic(phrase) {
+  const ph = norm(phrase); let best = null, score = 0;
+  for (const t of P.topics) {
+    const nm = norm(t.name); if (!nm) continue;
+    const s = nm === ph ? 1 : 1 - lev(nm, ph) / Math.max(nm.length, ph.length);
+    if (s > score) { score = s; best = t; }
+  }
+  return score >= 0.8 ? best : null;
+}
+function listen(inp) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { inp.focus(); toast('אפשר להשתמש במיקרופון של המקלדת'); return; }
+  if (rec) { rec.stop(); return; }
+  rec = new SR(); rec.lang = 'he-IL'; rec.interimResults = true; rec.maxAlternatives = 1;
+  const mic = $('#mbMic'); mic?.classList.add('rec');
+  let final = '';
+  rec.onresult = e => { let t = ''; for (const r of e.results) t += r[0].transcript; final = t; const i = $('#mbInput'); if (i) i.value = t; };
+  rec.onerror = e => { if (e.error === 'not-allowed') toast('צריך לאשר גישה למיקרופון'); else if (e.error !== 'no-speech' && e.error !== 'aborted') toast('הזיהוי הקולי נכשל'); };
+  rec.onend = () => {
+    rec = null; $('#mbMic')?.classList.remove('rec');
+    const ph = norm(final); if (!ph || !barPid) return;
+    const t = bestTopic(ph);
+    if (t) { if (!para(barPid).a.includes(t.id)) { assign(barPid, t.id); save(); refreshRow(barPid); renderSide(); } barQ = ''; drawBar(); toast(`שויך ל"${t.name}"`); }
+    else { barQ = ph; drawBar(); }      // נושא חדש – מוצג כהצעה לאישור בנגיעה
+  };
+  try { rec.start(); } catch { rec = null; mic?.classList.remove('rec'); }
+}
+addEventListener('resize', () => { if (P && view.mode === 'read') { const was = NARROW(); if (was !== !!$('.mtags')) render(); } });
 
 /* ---------- topic view ---------- */
 function fragHTML(p, n, group, opts = {}) {
