@@ -9,7 +9,7 @@
   --line:#E4DED1; --line2:#CFC7B6; --accent:#2D6A66; --accent-bg:#E3EEEC; --hl:#F6E7B8;
   --danger:#A8432F; --chip:#EFEADF;
   --serif:"Frank","Frank Ruehl CLM","David",serif; --sans:"Heebo","Segoe UI",Arial,sans-serif;
-  --side:270px; --mg:128px;
+  --side:270px; --mg:210px;
 }
 @media (prefers-color-scheme:dark){
   :root{--paper:#1B1A18;--sheet:#22211E;--ink:#ECE7DC;--ink2:#B9B2A4;--mute:#8A8478;--line:#34322D;--line2:#4A463F;
@@ -208,3 +208,16 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stro
 @media (prefers-reduced-motion:reduce){.mic.rec{animation:none}}
 .mb-opts{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
 .mb-opts::-webkit-scrollbar{display:none}
+
+/* larger topic field on desktop */
+@media (min-width:821px){
+  .mg .num{height:34px;gap:4px}
+  .tin{height:32px;font-size:15px;padding:4px 10px;border:1px solid transparent;border-radius:8px;background:transparent}
+  .para:hover .tin,.para.un .tin{border:1px solid var(--line2);background:var(--sheet)}
+  .para.act .tin{border:1px solid var(--accent);background:var(--sheet)}
+  .tin:focus{border:1px solid var(--accent);background:var(--sheet);box-shadow:0 0 0 3px var(--accent-bg)}
+  .chip{font-size:13.5px}
+  .chip .cn{padding:3px 9px}
+  .picker.sugg{width:270px}
+  .picker.sugg .it{font-size:15px;padding:9px 10px}
+}
