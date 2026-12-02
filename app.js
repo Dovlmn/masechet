@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-02.13';
+const BUILD = '2026-12-02.14';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -495,7 +495,7 @@ function renderSide() {
     <button class="ib more" data-pop data-tm="${t.id}" aria-label="אפשרויות נושא">${ic('more')}</button></div>`;
   s.innerHTML = `<h3>שלד <button class="addt" id="at">${ic('plus')} נושא</button></h3>
     <div id="tree">${tops().map(t => row(t, false) + kids(t.id).map(k => row(k, true)).join('')).join('')}</div>
-    ${P.topics.length ? '' : '<div class="hint" style="margin:6px">נושאים נוצרים תוך כדי קריאה: לחיצה על פסקה מעמידה את הסמן בשדה הנושא שלה; מקלידים ו־Enter. Tab עובר לפסקה הבאה. לעריכת הטקסט – לחיצה כפולה.</div>'}
+    ${P.topics.length ? '' : '<div class="hint" style="margin:6px">נושאים נוצרים תוך כדי קריאה: לחיצה על פסקה מעמידה את הסמן בשדה הנושא שלה; מקלידים ו־Enter. Tab עובר לפסקה הבאה, ו־Enter בשדה ריק משייך לאותו נושא כמו הפסקה הקודמת. לעריכת הטקסט – לחיצה כפולה.</div>'}
     <div class="sys">
       <div class="tn ${view.topic === 'un' ? 'sel' : ''}" data-sys="un"><span class="nm">לא משויך</span><span class="ct">${un}</span></div>
       ${tr ? `<div class="tn ${view.topic === 'trash' ? 'sel' : ''}" data-sys="trash"><span class="nm">פסקאות שנמחקו</span><span class="ct">${tr}</span></div>` : ''}
@@ -626,6 +626,17 @@ document.addEventListener('keydown', e => {
   const t = $(`.para[data-id="${activePid}"] .tin`); if (t) t.focus({ preventScroll: true });
 }, true);
 
+
+function prevTopics(pid) {
+  const L = live().filter(p => p.t === 'p'); const k = L.findIndex(p => p.id === pid);
+  for (let i = k - 1; i >= 0; i--) if (L[i].a.length) return L[i].a.filter(t => topic(t));
+  return P.recent.slice(0, 1).filter(t => topic(t));
+}
+function copyPrev(pid) {
+  const ts = prevTopics(pid).filter(t => !para(pid).a.includes(t));
+  ts.forEach(t => assign(pid, t)); if (ts.length) save();
+  return ts;
+}
 /* --- typing topics directly in the margin --- */
 function refreshMargin(pid, focus) {
   const row = $(`.para[data-id="${pid}"]`); if (!row) return;
@@ -679,13 +690,23 @@ function bindMargin(row) {
     else tid = it.t.id;
     assign(pid, tid); save(); act = 0; close(); refreshMargin(pid, true);
   };
-  inp.addEventListener('focus', () => { act = 0; wantRecent = false; if (activePid !== pid) setActive(pid, false); show(); });
+  inp.addEventListener('focus', () => {
+    act = 0; wantRecent = false; if (activePid !== pid) setActive(pid, false);
+    const ts = prevTopics(pid).filter(t => !para(pid).a.includes(t));
+    inp.placeholder = ts.length ? `Enter = ${ts.map(tname).join(', ')}` : (para(pid).a.length ? '+ נושא' : 'נושא…');
+    show();
+  });
+  inp.addEventListener('blur', () => { inp.placeholder = para(pid)?.a.length ? '+ נושא' : 'נושא…'; });
   inp.addEventListener('input', () => { act = 0; wantRecent = false; show(); });
   inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.dataset?.tin !== pid) close(); }, 120));
   inp.addEventListener('keydown', e => {
     if (e.key === 'ArrowDown') { e.preventDefault(); if (!items.length) { wantRecent = true; act = 0; } else act = Math.min(act + 1, items.length - 1); show(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); act = Math.max(act - 1, 0); show(); }
-    else if (e.key === 'Enter') { e.preventDefault(); if (inp.value.trim() || items.length) choose(act); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (inp.value.trim() || items.length) choose(act);
+      else { const ts = copyPrev(pid); if (ts.length) { close(); refreshMargin(pid, true); } }
+    }
     else if (e.key === 'Backspace' && !inp.value) {
       const p = para(pid); if (!p.a.length) return;
       e.preventDefault(); const tid = p.a[p.a.length - 1], snap = clone(P), nm = tname(tid);
@@ -857,7 +878,7 @@ function drawBar() {
       <button class="mic" id="mbMic" aria-label="הקלטת נושא בקול">${MIC}</button>
       <input id="mbInput" placeholder="${hasSR ? 'אמור או הקלד נושא' : 'הקלד נושא'}" value="${esc(barQ)}" autocomplete="off" enterkeyhint="done">
     </div>
-    <div class="mb-opts">${opts.map((o, i) => o.create
+    <div class="mb-opts">${!q && prevTopics(p.id).some(t => !p.a.includes(t)) ? `<button class="mchip same" id="mbSame">כמו הקודמת: ${esc(prevTopics(p.id).filter(t => !p.a.includes(t)).map(tname).join(', '))}</button>` : ''}${opts.map((o, i) => o.create
       ? `<button class="mchip new" data-i="${i}">+ נושא חדש: ${esc(o.create)}</button>`
       : `<button class="mchip" data-i="${i}">${esc(o.t.name)}</button>`).join('') || '<span class="mb-empty">אין עוד נושאים</span>'}</div>`;
   const inp = $('#mbInput', bar);
@@ -867,6 +888,7 @@ function drawBar() {
   $$('[data-go]', bar).forEach(b => b.onclick = () => { closeBar(); go('topic', b.dataset.go); });
   inp.oninput = () => { barQ = inp.value; const pos = inp.selectionStart; drawBar(); const ni = $('#mbInput'); ni.focus(); ni.setSelectionRange(pos, pos); };
   inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (barQ.trim()) { pick(0); setTimeout(() => $('#mbInput')?.focus(), 0); } } };
+  if ($('#mbSame', bar)) $('#mbSame', bar).onclick = () => { copyPrev(barPid); refreshRow(barPid); renderSide(); drawBar(); };
   $('#mbPrev', bar).onclick = () => barStep(-1);
   $('#mbNext', bar).onclick = () => barStep(1);
   $('#mbClose', bar).onclick = closeBar;
