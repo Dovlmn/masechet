@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-02.11';
+const BUILD = '2026-12-02.12';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -648,11 +648,12 @@ function bindMargin(row) {
   mg.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => paraMenu(b, b.dataset.pm));
   const inp = mg.querySelector('.tin'); if (!inp) return;
   mg.addEventListener('mousedown', e => { if (e.target === mg || e.target.closest('.num span')) { e.preventDefault(); inp.focus(); } });
-  let act = 0, items = [];
+  let act = 0, items = [], wantRecent = false;
   const close = () => { const pop = $('#pop'); if (pop.dataset.owner === pid) closePop(); };
   const show = () => {
     const p = para(pid), q = inp.value.trim();
     const pool = treeOrder().filter(t => !p.a.includes(t.id));
+    if (!q && !wantRecent) { items = []; close(); return; }
     if (!q) items = P.recent.map(topic).filter(t => t && !p.a.includes(t.id)).slice(0, 6).map(t => ({ t }));
     else {
       items = pool.filter(t => t.name.includes(q)).sort((x, y) => (y.name.startsWith(q) - x.name.startsWith(q))).slice(0, 8).map(t => ({ t }));
@@ -678,11 +679,11 @@ function bindMargin(row) {
     else tid = it.t.id;
     assign(pid, tid); save(); act = 0; close(); refreshMargin(pid, true);
   };
-  inp.addEventListener('focus', () => { act = 0; if (activePid !== pid) setActive(pid, false); show(); });
-  inp.addEventListener('input', () => { act = 0; show(); });
-  inp.addEventListener('blur', () => setTimeout(close, 120));
+  inp.addEventListener('focus', () => { act = 0; wantRecent = false; if (activePid !== pid) setActive(pid, false); show(); });
+  inp.addEventListener('input', () => { act = 0; wantRecent = false; show(); });
+  inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.dataset?.tin !== pid) close(); }, 120));
   inp.addEventListener('keydown', e => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); act = Math.min(act + 1, items.length - 1); show(); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (!items.length) { wantRecent = true; act = 0; } else act = Math.min(act + 1, items.length - 1); show(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); act = Math.max(act - 1, 0); show(); }
     else if (e.key === 'Enter') { e.preventDefault(); if (inp.value.trim() || items.length) choose(act); }
     else if (e.key === 'Backspace' && !inp.value) {
