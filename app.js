@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-02.15';
+const BUILD = '2026-12-02.16';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -1172,4 +1172,18 @@ function exportFlow() {
   const id = location.hash.slice(1);
   if (id && await DB.get(id)) openProject(id); else home();
   if (Sync.key) Sync.schedule(200);
+  checkUpdate(); setInterval(checkUpdate, 90000); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 })();
+async function checkUpdate() {
+  if (!location.protocol.startsWith('http')) return;
+  try {
+    const t = await fetch('app.js?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text());
+    const v = (t.match(/BUILD = '([^']+)'/) || [])[1];
+    if (v && v !== BUILD && !$('#upd')) {
+      const b = document.createElement('button'); b.id = 'upd'; b.className = 'updbar';
+      b.textContent = 'גרסה חדשה של מסכת מוכנה – לחיצה לעדכון';
+      b.onclick = async () => { await flush(); location.reload(); };
+      document.body.append(b);
+    }
+  } catch {}
+}
