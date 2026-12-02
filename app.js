@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-02.4';
+const BUILD = '2026-12-02.5';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -382,7 +382,7 @@ function renderSide() {
     <button class="ib more" data-pop data-tm="${t.id}" aria-label="אפשרויות נושא">${ic('more')}</button></div>`;
   s.innerHTML = `<h3>שלד <button class="addt" id="at">${ic('plus')} נושא</button></h3>
     <div id="tree">${tops().map(t => row(t, false) + kids(t.id).map(k => row(k, true)).join('')).join('')}</div>
-    ${P.topics.length ? '' : '<div class="hint" style="margin:6px">נושאים נוצרים תוך כדי קריאה: כותבים שם נושא בשדה "נושא…" שליד כל פסקה, ו־Enter. מעבר לפסקה הבאה: Tab.</div>'}
+    ${P.topics.length ? '' : '<div class="hint" style="margin:6px">נושאים נוצרים תוך כדי קריאה: פשוט מקלידים – השם נכתב לפסקה המסומנת – ו־Enter. Tab עובר לפסקה הבאה.</div>'}
     <div class="sys">
       <div class="tn ${view.topic === 'un' ? 'sel' : ''}" data-sys="un"><span class="nm">לא משויך</span><span class="ct">${un}</span></div>
       ${tr ? `<div class="tn ${view.topic === 'trash' ? 'sel' : ''}" data-sys="trash"><span class="nm">פסקאות שנמחקו</span><span class="ct">${tr}</span></div>` : ''}
@@ -449,7 +449,42 @@ function renderRead() {
     || '<div class="empty">אין פסקאות.</div>';
   bindParas($('#col'), true);
   $$('.para', $('#col')).forEach(bindMargin);
+  const keep = activePid && $(`.para[data-id="${activePid}"]:not(.h)`);
+  setActive(keep ? activePid : (live().find(p => p.t === 'p' && !p.a.length) || live().find(p => p.t === 'p'))?.id, true);
 }
+
+/* --- active paragraph: typing goes straight to its topic field --- */
+let activePid = null, scrollLockUntil = 0;
+const FINE = matchMedia('(pointer:fine)').matches;
+function setActive(pid, focus) {
+  if (!pid) return;
+  activePid = pid;
+  $$('.para.act').forEach(x => x.classList.remove('act'));
+  const row = $(`.para[data-id="${pid}"]`); if (!row) return;
+  row.classList.add('act');
+  const ae = document.activeElement;
+  if (focus && FINE && !(ae && ae.classList?.contains('txt')) && !$('.dlgwrap')) {
+    const t = row.querySelector('.tin'); if (t && ae !== t) t.focus({ preventScroll: true });
+  }
+}
+function activeFromScroll() {
+  if (view.mode !== 'read' || Date.now() < scrollLockUntil) return;
+  const ae = document.activeElement;
+  if (ae?.classList?.contains('tin') && ae.value.trim()) return;     // לא לקטוע הקלדה
+  if (ae?.classList?.contains('txt')) return;                        // לא לקטוע עריכת טקסט
+  const m = $('#main').getBoundingClientRect(), y = m.top + m.height * 0.3;
+  let best = null;
+  for (const r of $$('.para:not(.h)')) { const b = r.getBoundingClientRect(); if (b.bottom > y) { best = r; break; } }
+  if (best && best.dataset.id !== activePid) setActive(best.dataset.id, true);
+}
+let scrollT;
+document.addEventListener('scroll', e => { if (e.target.id === 'main') { clearTimeout(scrollT); scrollT = setTimeout(activeFromScroll, 140); } }, true);
+document.addEventListener('keydown', e => {
+  if (!P || view.mode !== 'read' || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+  const ae = document.activeElement;
+  if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable)) return;
+  const t = $(`.para[data-id="${activePid}"] .tin`); if (t) t.focus({ preventScroll: true });
+}, true);
 
 /* --- typing topics directly in the margin --- */
 function refreshMargin(pid, focus) {
@@ -503,7 +538,7 @@ function bindMargin(row) {
     else tid = it.t.id;
     assign(pid, tid); save(); act = 0; close(); refreshMargin(pid, true);
   };
-  inp.addEventListener('focus', () => { act = 0; show(); });
+  inp.addEventListener('focus', () => { act = 0; if (activePid !== pid) setActive(pid, false); show(); });
   inp.addEventListener('input', () => { act = 0; show(); });
   inp.addEventListener('blur', () => setTimeout(close, 120));
   inp.addEventListener('keydown', e => {
@@ -520,7 +555,7 @@ function bindMargin(row) {
       e.preventDefault(); close();
       const rows = $$('.para:not(.h)'); const k = rows.findIndex(x => x.dataset.id === pid);
       const nx = rows[k + (e.shiftKey ? -1 : 1)];
-      if (nx) { nx.querySelector('.tin').focus(); nx.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+      if (nx) { scrollLockUntil = Date.now() + 900; nx.querySelector('.tin').focus({ preventScroll: true }); nx.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
     }
     else if (e.key === 'Escape') { close(); placeCaret(row.querySelector('.txt'), true); }
   });
@@ -530,10 +565,12 @@ function bindParas(root, structural) {
   $$('.txt', root).forEach(el => {
     const pid = el.closest('[data-id]').dataset.id;
     el.addEventListener('input', () => { const p = para(pid); p.html = clean(el.innerHTML); save(); });
+    el.addEventListener('focus', () => { if (structural && activePid !== pid) setActive(pid, false); });
     el.addEventListener('paste', e => { e.preventDefault(); const t = e.clipboardData.getData('text/plain'); document.execCommand('insertText', false, t.replace(/\r?\n+/g, ' ')); });
     el.addEventListener('keydown', e => {
       if ((e.ctrlKey || e.metaKey) && ['b', 'i', 'u'].includes(e.key.toLowerCase())) return;
-      if (e.key === 'Tab' && !e.shiftKey && structural) { const t = el.closest('.para')?.querySelector('.tin'); if (t) { e.preventDefault(); t.focus(); } }
+      if (e.key === 'Escape' && structural) { el.blur(); setActive(pid, true); }
+      else if (e.key === 'Tab' && !e.shiftKey && structural) { const t = el.closest('.para')?.querySelector('.tin'); if (t) { e.preventDefault(); t.focus(); } }
       else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (structural) splitPara(pid, el); }
       else if (e.key === 'Backspace' && structural && caretAtStart(el)) { if (mergeUp(pid)) e.preventDefault(); }
     });
