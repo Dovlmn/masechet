@@ -1,4 +1,4 @@
-const CACHE = 'masechet-v1';
+const CACHE = 'masechet-v3';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'vendor/mammoth.browser.min.js', 'vendor/docx.iife.js',
   'fonts/frank-400.woff2', 'fonts/frank-500.woff2', 'fonts/frank-700.woff2', 'fonts/heebo-400.woff2', 'fonts/heebo-500.woff2',
@@ -8,6 +8,6 @@ self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Pr
 // network-first for app code (so updates arrive), cache fallback offline
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
-  e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(CACHE).then(ca => ca.put(e.request, c)); return r; })
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { const c = r.clone(); caches.open(CACHE).then(ca => ca.put(e.request, c)); return r; })
     .catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
 });

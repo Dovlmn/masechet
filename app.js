@@ -2,6 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
+const BUILD = '2026-12-02.3';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -295,7 +296,7 @@ async function home() {
       : '<div class="empty">עדיין אין שיעורים. התחל ב"שיעור חדש".</div>'}</div>
     <div class="foot">
       ${persisted ? '<b>האחסון במכשיר מוגן</b> – הדפדפן לא ימחק את הנתונים מעצמו.' : '<b>מומלץ להתקין את מסכת</b> (הוספה למסך הבית / התקנת אפליקציה בדפדפן), כדי שהאחסון במכשיר יהיה מוגן.'}<br>
-      גיבוי אחרון: ${lb ? new Date(lb).toLocaleDateString('he-IL') : 'עדיין לא בוצע'}. הנתונים נשמרים במכשיר הזה; סנכרון בין מכשירים יתווסף בשלב הבא.
+      גיבוי אחרון: ${lb ? new Date(lb).toLocaleDateString('he-IL') : 'עדיין לא בוצע'}. הנתונים נשמרים במכשיר הזה; סנכרון בין מכשירים יתווסף בשלב הבא.<br>גרסה ${BUILD}
     </div></div>`;
   $('#hn').onclick = newDialog;
   $('#hb').onclick = backupAll;
@@ -817,7 +818,7 @@ function exportFlow() {
 /* ---------- boot ---------- */
 (async function boot() {
   await DB.open();
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {}); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !sessionStorage.getItem('mReloaded')) { sessionStorage.setItem('mReloaded', 1); save(true); location.reload(); } }); }
   const id = location.hash.slice(1);
   if (id && await DB.get(id)) openProject(id); else home();
 })();
