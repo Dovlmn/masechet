@@ -9,7 +9,7 @@
   --line:#E4DED1; --line2:#CFC7B6; --accent:#2D6A66; --accent-bg:#E3EEEC; --hl:#F6E7B8;
   --danger:#A8432F; --chip:#EFEADF;
   --serif:"Frank","Frank Ruehl CLM","David",serif; --sans:"Heebo","Segoe UI",Arial,sans-serif;
-  --side:270px; --mg:340px;
+  --side:340px; --mg:340px;
 }
 @media (prefers-color-scheme:dark){
   :root{--paper:#1B1A18;--sheet:#22211E;--ink:#ECE7DC;--ink2:#B9B2A4;--mute:#8A8478;--line:#34322D;--line2:#4A463F;
@@ -225,3 +225,21 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stro
 @media (min-width:821px) and (max-width:1250px){:root{--mg:260px}}
 
 .mchip.same{background:var(--accent);color:var(--sheet);border-color:var(--accent)}
+
+/* prominent skeleton sidebar */
+@media (min-width:821px){
+  .side{background:var(--sheet);padding:18px 14px 60px;border-left:1px solid var(--line2)}
+  .side h3{font-size:14px;margin-bottom:12px}
+  .tn{padding:9px 10px;font-size:16px;border-radius:9px;border:1px solid transparent}
+  .tn.child{font-size:15px;margin-right:22px}
+  .tn .ct{font-size:13px;background:var(--chip);border-radius:10px;padding:1px 8px}
+  .newdrop{display:none;color:var(--accent);border:1.5px dashed var(--accent)!important;margin-top:10px;justify-content:center;gap:6px}
+  body.dragpara .newdrop{display:flex}
+  body.dragpara #tree .tn{border-color:var(--line2);border-style:dashed}
+  .tn.drop{background:var(--accent-bg)!important;border:1.5px solid var(--accent)!important}
+  .tn.flashrow{background:var(--hl)}
+  .para[draggable=true]{cursor:grab}
+  .para.dragsrc .txt{opacity:.45}
+}
+.dragghost{position:fixed;top:-100px;right:0;background:var(--accent);color:var(--sheet);padding:6px 12px;border-radius:8px;font:14px var(--sans)}
+.rn{width:100%;font:inherit;border:1px solid var(--accent);border-radius:6px;padding:2px 6px;background:var(--paper)}

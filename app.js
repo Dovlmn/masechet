@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-02.14';
+const BUILD = '2026-12-02.15';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -495,6 +495,7 @@ function renderSide() {
     <button class="ib more" data-pop data-tm="${t.id}" aria-label="אפשרויות נושא">${ic('more')}</button></div>`;
   s.innerHTML = `<h3>שלד <button class="addt" id="at">${ic('plus')} נושא</button></h3>
     <div id="tree">${tops().map(t => row(t, false) + kids(t.id).map(k => row(k, true)).join('')).join('')}</div>
+    <div class="tn newdrop" id="newdrop">${ic('plus')} גרירה לכאן – נושא חדש</div>
     ${P.topics.length ? '' : '<div class="hint" style="margin:6px">נושאים נוצרים תוך כדי קריאה: לחיצה על פסקה מעמידה את הסמן בשדה הנושא שלה; מקלידים ו־Enter. Tab עובר לפסקה הבאה, ו־Enter בשדה ריק משייך לאותו נושא כמו הפסקה הקודמת. לעריכת הטקסט – לחיצה כפולה.</div>'}
     <div class="sys">
       <div class="tn ${view.topic === 'un' ? 'sel' : ''}" data-sys="un"><span class="nm">לא משויך</span><span class="ct">${un}</span></div>
@@ -502,6 +503,24 @@ function renderSide() {
     </div>`;
   $('#at').onclick = () => { const t = { id: uid(), name: 'נושא חדש', idea: '', parent: null }; P.topics.push(t); save(); go('topic', t.id); setTimeout(() => { const h = $('.th'); if (h) { h.focus(); document.execCommand('selectAll'); } }, 30); };
   $$('.tn[data-tid]', s).forEach(r => r.onclick = e => { if (e.target.closest('.grip,.more')) return; go('topic', r.dataset.tid); });
+  const isPara = e => [...e.dataTransfer.types].includes('text/masechet-para');
+  $$('.tn[data-tid], #newdrop', s).forEach(r => {
+    r.addEventListener('dragover', e => { if (!isPara(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; r.classList.add('drop'); });
+    r.addEventListener('dragleave', () => r.classList.remove('drop'));
+    r.addEventListener('drop', e => {
+      if (!isPara(e)) return; e.preventDefault(); r.classList.remove('drop');
+      const pid = e.dataTransfer.getData('text/masechet-para'); if (!para(pid)) return;
+      const snap = clone(P);
+      let tid = r.dataset.tid, fresh = false;
+      if (!tid) { const t = { id: uid(), name: 'נושא חדש', idea: '', parent: null }; P.topics.push(t); tid = t.id; fresh = true; }
+      if (para(pid).a.includes(tid)) { toast('הפסקה כבר משויכת לנושא הזה'); return; }
+      assign(pid, tid); save();
+      if (view.mode === 'read' && !NARROW()) refreshMargin(pid); else render();
+      renderSide();
+      const row2 = $(`.tn[data-tid="${tid}"]`); row2?.classList.add('flashrow'); setTimeout(() => row2?.classList.remove('flashrow'), 900);
+      if (fresh) renameInline(tid); else toast(`שויך ל"${tname(tid)}"`, () => { P = snap; save(); render(); });
+    });
+  });
   $$('.tn[data-sys]', s).forEach(r => r.onclick = () => go('topic', r.dataset.sys));
   $$('[data-tm]', s).forEach(b => b.onclick = e => { e.stopPropagation(); topicMenu(b, b.dataset.tm); });
   sortable($('#tree'), '.tn', '.grip', (el, tgt, before) => {
@@ -520,6 +539,16 @@ function renderSide() {
   });
 }
 
+function renameInline(tid) {
+  const r = $(`.tn[data-tid="${tid}"] .nm`); if (!r) return;
+  const t = topic(tid);
+  r.innerHTML = `<input class="rn" value="${esc(t.name)}">`;
+  const i = r.querySelector('input'); i.focus(); i.select();
+  const done = () => { t.name = i.value.trim() || 'נושא חדש'; save(); renderSide(); if (view.mode === 'read' && !NARROW()) $$('.para').forEach(bindMarginRefresh); };
+  i.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') i.blur(); };
+  i.onblur = done; i.onclick = e => e.stopPropagation();
+}
+function bindMarginRefresh(row) { if (row.querySelector('.chip')) refreshMargin(row.dataset.id); }
 function topicMenu(btn, tid) {
   const t = topic(tid);
   const others = tops().filter(x => x.id !== tid && !kids(tid).length);
@@ -572,7 +601,7 @@ function renderRead() {
       setActive(pid, false); row.querySelector('.tin')?.focus({ preventScroll: true });
     });
     el.addEventListener('dblclick', e => { if (!el.isContentEditable) startEdit(el, e.clientX, e.clientY); });
-    el.addEventListener('blur', () => { el.contentEditable = 'false'; });
+    el.addEventListener('blur', () => { el.contentEditable = 'false'; row.draggable = true; });
   });
   if (NARROW()) {
     $$('.para:not(.h)', $('#col')).forEach(row => row.addEventListener('click', e => {
@@ -583,11 +612,24 @@ function renderRead() {
     if (barPid && $(`.para[data-id="${barPid}"]`)) { $(`.para[data-id="${barPid}"]`).classList.add('act'); drawBar(); } else closeBar();
     return;
   }
+  $$('.para:not(.h)', $('#col')).forEach(row => {
+    row.draggable = true;
+    row.addEventListener('dragstart', e => {
+      if (e.target !== row) return;
+      e.dataTransfer.setData('text/masechet-para', row.dataset.id);
+      e.dataTransfer.effectAllowed = 'copy';
+      const g = document.createElement('div'); g.className = 'dragghost'; g.textContent = 'פסקה ' + (numbers()[row.dataset.id] || '');
+      document.body.append(g); e.dataTransfer.setDragImage(g, 10, 10); setTimeout(() => g.remove(), 0);
+      document.body.classList.add('dragpara'); row.classList.add('dragsrc');
+    });
+    row.addEventListener('dragend', () => { document.body.classList.remove('dragpara'); row.classList.remove('dragsrc'); $$('.tn.drop').forEach(x => x.classList.remove('drop')); });
+  });
   const keep = activePid && $(`.para[data-id="${activePid}"]:not(.h)`);
   setActive(keep ? activePid : (live().find(p => p.t === 'p' && !p.a.length) || live().find(p => p.t === 'p'))?.id, true);
 }
 
 function startEdit(el, x, y) {
+  const row = el.closest('.para'); if (row) row.draggable = false;
   el.contentEditable = 'true'; el.focus();
   const r = x != null && document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
   const s = getSelection(); s.removeAllRanges();
