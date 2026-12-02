@@ -258,3 +258,5 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stro
 #selbar b{font-weight:500}
 #selbar button{color:var(--hl);text-decoration:underline;margin-right:6px}
 
+
+.para.picking .txt{background:var(--hl)}

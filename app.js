@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-02.20';
+const BUILD = '2026-12-02.21';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -661,18 +661,32 @@ function renderRead() {
     return;
   }
   const colEl = $('#col');
-  if (!colEl._paint) colEl._paint = 1, document.addEventListener('mouseup', e => {
-    if (view.mode !== 'read' || NARROW() || !$('#col')?.contains(e.target)) return;
-    const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return;
-    if ($('#col .txt[contenteditable=true]')) return;              // בעריכת טקסט – סימון רגיל
-    const hit = $$('#col .para:not(.h)').filter(r => s.containsNode(r, true));
-    if (!hit.length) return;
-    if (!(e.ctrlKey || e.metaKey)) selP.clear();
-    hit.forEach(r => selP.add(r.dataset.id));
-    s.removeAllRanges(); justMarked = true; setTimeout(() => justMarked = false, 50);
-    applySel();
-    const last = hit[hit.length - 1]; setActive(last.dataset.id, false); last.querySelector('.tin')?.focus({ preventScroll: true });
-  });
+  if (!colEl._paint) {
+    colEl._paint = 1;
+    let marking = false, addMode = false;
+    const hits = () => { const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return []; return $$('#col .para:not(.h)').filter(r => s.containsNode(r, true)); };
+    colEl.addEventListener('mousedown', e => {
+      if (e.button !== 0 || view.mode !== 'read' || NARROW()) return;
+      const row = e.target.closest('.para'); if (!row || !e.target.closest('.txt')) return;
+      if (row.querySelector('.txt').isContentEditable || row.classList.contains('picked')) return;   // על פסקה מסומנת – גרירה לנושא
+      marking = true; addMode = e.ctrlKey || e.metaKey;
+    });
+    document.addEventListener('selectionchange', () => {
+      if (!marking) return;
+      const h = new Set(hits().map(r => r.dataset.id));
+      $$('#col .para').forEach(r => r.classList.toggle('picking', h.has(r.dataset.id)));
+    });
+    document.addEventListener('mouseup', () => {
+      if (!marking) return; marking = false;
+      $$('#col .picking').forEach(r => r.classList.remove('picking'));
+      const hit = hits(); if (!hit.length) return;
+      if (!addMode) selP.clear();
+      hit.forEach(r => selP.add(r.dataset.id));
+      getSelection().removeAllRanges(); justMarked = true; setTimeout(() => justMarked = false, 50);
+      applySel();
+      const last = hit[hit.length - 1]; setActive(last.dataset.id, false); last.querySelector('.tin')?.focus({ preventScroll: true });
+    });
+  }
   $$('.para:not(.h)', $('#col')).forEach(row => {
     row.draggable = selP.has(row.dataset.id);
     row.addEventListener('dragstart', e => {
