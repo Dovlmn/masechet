@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-02.16';
+const BUILD = '2026-12-02.17';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -485,20 +485,32 @@ function render() {
   $('#main').scrollTop = st;
 }
 
+
+/* ---------- word counts ---------- */
+const wcCache = new Map();
+function wc(p) { const c = wcCache.get(p.id); if (c && c.h === p.html) return c.n; const t = plain(p.html).trim(); const n = t ? t.split(/\s+/).length : 0; wcCache.set(p.id, { h: p.html, n }); return n; }
+const fmt = n => n.toLocaleString('he-IL');
+function topicWords(id) { const ids = [id, ...kids(id).map(k => k.id)]; return live().filter(p => p.a.some(a => ids.includes(a))).reduce((s, p) => s + wc(p), 0); }
+function totalWords() { return live().reduce((s, p) => s + wc(p), 0); }
+let sideT; function sideSoon() { clearTimeout(sideT); sideT = setTimeout(() => { if (P && !$('.side .rn')) renderSide(); const h = $('#twc'); if (h && view.topic && topic(view.topic)) h.textContent = topicStat(view.topic); }, 400); }
+function topicStat(id) { return `${topicCount(id)} פסקאות · ${fmt(topicWords(id))} מילים`; }
+
 /* ---------- sidebar ---------- */
 function renderSide() {
   const s = $('#side');
   const un = live().filter(p => p.t === 'p' && !p.a.length).length;
   const tr = P.paras.filter(p => p.del).length;
   const row = (t, child) => `<div class="tn ${child ? 'child' : 'top1'} ${view.mode === 'topic' && view.topic === t.id ? 'sel' : ''}" data-tid="${t.id}">
-    <span class="grip" aria-label="גרירה">${ic('grip')}</span><span class="nm">${esc(t.name)}</span><span class="ct">${topicCount(t.id)}</span>
+    <span class="grip" aria-label="גרירה">${ic('grip')}</span><span class="nm">${esc(t.name)}</span><span class="wc" title="מילים">${fmt(topicWords(t.id))}</span><span class="ct" title="פסקאות">${topicCount(t.id)}</span>
     <button class="ib more" data-pop data-tm="${t.id}" aria-label="אפשרויות נושא">${ic('more')}</button></div>`;
-  s.innerHTML = `<h3>שלד <button class="addt" id="at">${ic('plus')} נושא</button></h3>
+  const unW = live().filter(p => p.t === 'p' && !p.a.length).reduce((x, p) => x + wc(p), 0);
+  s.innerHTML = `<div class="tot">כל הטקסט: <b>${fmt(totalWords())}</b> מילים</div>
+    <h3>שלד <span class="legend">מילים · פסקאות</span> <button class="addt" id="at">${ic('plus')} נושא</button></h3>
     <div id="tree">${tops().map(t => row(t, false) + kids(t.id).map(k => row(k, true)).join('')).join('')}</div>
     <div class="tn newdrop" id="newdrop">${ic('plus')} גרירה לכאן – נושא חדש</div>
     ${P.topics.length ? '' : '<div class="hint" style="margin:6px">נושאים נוצרים תוך כדי קריאה: לחיצה על פסקה מעמידה את הסמן בשדה הנושא שלה; מקלידים ו־Enter. Tab עובר לפסקה הבאה, ו־Enter בשדה ריק משייך לאותו נושא כמו הפסקה הקודמת. לעריכת הטקסט – לחיצה כפולה.</div>'}
     <div class="sys">
-      <div class="tn ${view.topic === 'un' ? 'sel' : ''}" data-sys="un"><span class="nm">לא משויך</span><span class="ct">${un}</span></div>
+      <div class="tn ${view.topic === 'un' ? 'sel' : ''}" data-sys="un"><span class="nm">לא משויך</span><span class="wc">${fmt(unW)}</span><span class="ct">${un}</span></div>
       ${tr ? `<div class="tn ${view.topic === 'trash' ? 'sel' : ''}" data-sys="trash"><span class="nm">פסקאות שנמחקו</span><span class="ct">${tr}</span></div>` : ''}
     </div>`;
   $('#at').onclick = () => { const t = { id: uid(), name: 'נושא חדש', idea: '', parent: null }; P.topics.push(t); save(); go('topic', t.id); setTimeout(() => { const h = $('.th'); if (h) { h.focus(); document.execCommand('selectAll'); } }, 30); };
@@ -768,7 +780,7 @@ function bindMargin(row) {
 function bindParas(root, structural) {
   $$('.txt', root).forEach(el => {
     const pid = el.closest('[data-id]').dataset.id;
-    el.addEventListener('input', () => { const p = para(pid); p.html = clean(el.innerHTML); save(); });
+    el.addEventListener('input', () => { const p = para(pid); p.html = clean(el.innerHTML); save(); sideSoon(); });
     el.addEventListener('focus', () => { if (structural && activePid !== pid) setActive(pid, false); });
     el.addEventListener('paste', e => { e.preventDefault(); const t = e.clipboardData.getData('text/plain'); document.execCommand('insertText', false, t.replace(/\r?\n+/g, ' ')); });
     el.addEventListener('keydown', e => {
@@ -992,7 +1004,7 @@ function fragHTML(p, n, group, opts = {}) {
 function renderTopic(tid) {
   const t = topic(tid), nums = numbers();
   const ks = kids(tid);
-  let h = `<h1 class="th" contenteditable="plaintext-only" spellcheck="false">${esc(t.name)}</h1>
+  let h = `<h1 class="th" contenteditable="plaintext-only" spellcheck="false">${esc(t.name)}</h1><div class="tstat" id="twc">${topicStat(tid)}</div>
     <div class="idea" contenteditable="plaintext-only" data-ph="הרעיון במשפט אחד…">${esc(t.idea || '')}</div>`;
   const own = fragsOf(tid);
   h += `<div id="dz">`;
