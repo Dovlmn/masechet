@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-02.18';
+const BUILD = '2026-12-02.19';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -495,7 +495,7 @@ function applySel() {
   if (selP.size > 1) {
     if (!bar) { bar = document.createElement('div'); bar.id = 'selbar'; document.body.append(bar); }
     const w = [...selP].map(para).filter(Boolean).reduce((s, p) => s + wc(p), 0);
-    bar.innerHTML = `<b>${selP.size}</b> פסקאות מסומנות (${fmt(w)} מילים) · גרירה לנושא, או הקלדת נושא ו־Enter · <button id="selx">ביטול הסימון</button>`;
+    bar.innerHTML = `<b>${selP.size}</b> פסקאות מסומנות (${fmt(w)} מילים) · גרור אחת מהן לנושא בשלד · <button id="selx">ביטול הסימון</button>`;
     $('#selx').onclick = clearSel;
   } else bar?.remove();
 }
@@ -528,7 +528,7 @@ function renderSide() {
     <h3>שלד <span class="legend">מילים · פסקאות</span> <button class="addt" id="at">${ic('plus')} נושא</button></h3>
     <div id="tree">${tops().map(t => row(t, false) + kids(t.id).map(k => row(k, true)).join('')).join('')}</div>
     <div class="tn newdrop" id="newdrop">${ic('plus')} גרירה לכאן – נושא חדש</div>
-    ${P.topics.length ? '' : '<div class="hint" style="margin:6px">נושאים נוצרים תוך כדי קריאה: לחיצה על פסקה מעמידה את הסמן בשדה הנושא שלה; מקלידים ו־Enter. Tab עובר לפסקה הבאה, ו־Enter בשדה ריק משייך לאותו נושא כמו הפסקה הקודמת. לסימון כמה פסקאות: Shift+לחיצה (רצף) או Ctrl+לחיצה (בודדות), ואז גרירה לנושא. לעריכת הטקסט – לחיצה כפולה.</div>'}
+    ${P.topics.length ? '' : '<div class="hint" style="margin:6px">נושאים נוצרים תוך כדי קריאה: לחיצה על פסקה מעמידה את הסמן בשדה הנושא שלה; מקלידים ו־Enter. Tab עובר לפסקה הבאה, ו־Enter בשדה ריק משייך לאותו נושא כמו הפסקה הקודמת. לסימון כמה פסקאות: לוחצים על העיגול שמימין לפסקה וגוררים למטה, ואז גוררים אותן לנושא. לעריכת הטקסט – לחיצה כפולה.</div>'}
     <div class="sys">
       <div class="tn ${view.topic === 'un' ? 'sel' : ''}" data-sys="un"><span class="nm">לא משויך</span><span class="wc">${fmt(unW)}</span><span class="ct">${un}</span></div>
       ${tr ? `<div class="tn ${view.topic === 'trash' ? 'sel' : ''}" data-sys="trash"><span class="nm">פסקאות שנמחקו</span><span class="ct">${tr}</span></div>` : ''}
@@ -622,7 +622,7 @@ function renderRead() {
   const nums = numbers();
   const nar = NARROW();
   $('#col').innerHTML = live().map(p => `<div class="para ${p.t === 'h' ? 'h l' + p.lvl : ''} ${p.t === 'p' && !p.a.length ? 'un' : ''}" data-id="${p.id}">
-    <div class="txt" contenteditable="false" dir="rtl">${p.html}</div>${nar ? (p.t === 'p' ? `<div class="mtags">${esc(p.a.map(tname).join(' · '))}</div>` : '') : marginRead(p, nums[p.id])}</div>`).join('')
+    ${nar ? '' : `<div class="gut" title="סימון: לחיצה, או לחיצה וגרירה למטה על כמה פסקאות">${p.t === 'p' ? '<span></span>' : ''}</div>`}<div class="txt" contenteditable="false" dir="rtl">${p.html}</div>${nar ? (p.t === 'p' ? `<div class="mtags">${esc(p.a.map(tname).join(' · '))}</div>` : '') : marginRead(p, nums[p.id])}</div>`).join('')
     || '<div class="empty">אין פסקאות.</div>';
   bindParas($('#col'), true);
   $$('.para', $('#col')).forEach(bindMargin);
@@ -659,6 +659,35 @@ function renderRead() {
     if (barPid && $(`.para[data-id="${barPid}"]`)) { $(`.para[data-id="${barPid}"]`).classList.add('act'); drawBar(); } else closeBar();
     return;
   }
+  const colEl = $('#col');
+  if (!colEl._paint) colEl._paint = 1, colEl.addEventListener('pointerdown', e => {
+    const g = e.target.closest('.gut'); if (!g || e.button !== 0) return;
+    const row = g.closest('.para'); if (!row || row.classList.contains('h')) return;
+    e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch {}
+    const L = $$('.para:not(.h)', colEl), start = L.indexOf(row), base = new Set(selP);
+    const adding = !selP.has(row.dataset.id);
+    let last = start, lastY = e.clientY, raf;
+    const apply = idx => {
+      selP.clear(); base.forEach(x => selP.add(x));
+      const [i, j] = start <= idx ? [start, idx] : [idx, start];
+      for (let k = i; k <= j; k++) adding ? selP.add(L[k].dataset.id) : selP.delete(L[k].dataset.id);
+      applySel();
+    };
+    const find = y => { for (let k = 0; k < L.length; k++) { const r = L[k].getBoundingClientRect(); if (y < r.bottom + 6) return k; } return L.length - 1; };
+    apply(start);
+    const tick = () => {
+      const m = $('#main').getBoundingClientRect();
+      if (lastY < m.top + 50) $('#main').scrollTop -= 14; else if (lastY > m.bottom - 50) $('#main').scrollTop += 14;
+      const k = find(lastY); if (k !== last) { last = k; apply(k); }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    const move = ev => { lastY = ev.clientY; };
+    const up = () => { cancelAnimationFrame(raf); g.removeEventListener('pointermove', move); selAnchor = L[last]?.dataset.id || selAnchor; };
+    g.addEventListener('pointermove', move);
+    g.addEventListener('pointerup', up, { once: true });
+    g.addEventListener('pointercancel', up, { once: true });
+  });
   $$('.para:not(.h)', $('#col')).forEach(row => {
     row.draggable = true;
     row.addEventListener('dragstart', e => {
