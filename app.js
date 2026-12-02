@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-02.23';
+const BUILD = '2026-12-02.25';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -665,28 +665,51 @@ function renderRead() {
   const colEl = $('#col');
   if (!colEl._paint) {
     colEl._paint = 1;
-    let marking = false, addMode = false;
-    const hits = () => { const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return []; return $$('#col .para:not(.h)').filter(r => s.containsNode(r, true)); };
-    colEl.addEventListener('mousedown', e => {
-      if (e.button !== 0 || view.mode !== 'read' || NARROW()) return;
+    // סימון פסקאות בגרירת עכבר – לפי הגובה בלבד, יציב גם מחוץ למסך ובשינויי כיוון
+    colEl.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || view.mode !== 'read' || NARROW() || TAB()) return;
       const row = e.target.closest('.para'); if (!row || !e.target.closest('.txt')) return;
-      if (row.querySelector('.txt').isContentEditable || row.classList.contains('picked')) return;   // על פסקה מסומנת – גרירה לנושא
-      marking = true; addMode = e.ctrlKey || e.metaKey;
-    });
-    document.addEventListener('selectionchange', () => {
-      if (!marking) return;
-      const h = new Set(hits().map(r => r.dataset.id));
-      $$('#col .para').forEach(r => r.classList.toggle('picking', h.has(r.dataset.id)));
-    });
-    document.addEventListener('mouseup', () => {
-      if (!marking) return; marking = false;
-      $$('#col .picking').forEach(r => r.classList.remove('picking'));
-      const hit = hits(); if (!hit.length) return;
-      if (!addMode) selP.clear();
-      hit.forEach(r => selP.add(r.dataset.id));
-      getSelection().removeAllRanges(); justMarked = true; setTimeout(() => justMarked = false, 50);
-      applySel();
-      const last = hit[hit.length - 1]; setActive(last.dataset.id, false); last.querySelector('.tin')?.focus({ preventScroll: true });
+      if (row.querySelector('.txt').isContentEditable || row.classList.contains('picked')) return;
+      e.preventDefault();                                            // בלי סימון טקסט של הדפדפן
+      const L = $$('#col .para:not(.h)'); if (!L.length) return;
+      const startIdx = Math.max(0, L.indexOf(row.classList.contains('h') ? L.find(r => r.getBoundingClientRect().top > e.clientY) || L[L.length - 1] : row));
+      const base = new Set(e.ctrlKey || e.metaKey ? selP : []);
+      const x0 = e.clientX, y0 = e.clientY; let y = e.clientY, moving = false, cur = startIdx, raf = 0;
+      const pidv = e.pointerId;
+      const idxAt = yy => {
+        if (yy <= L[0].getBoundingClientRect().top) return 0;
+        for (let k = 0; k < L.length; k++) { const r = L[k].getBoundingClientRect(); if (yy < r.bottom + 4) return k; }
+        return L.length - 1;
+      };
+      const paint = () => {
+        selP.clear(); base.forEach(x => selP.add(x));
+        const [i, j] = startIdx <= cur ? [startIdx, cur] : [cur, startIdx];
+        for (let k = i; k <= j; k++) selP.add(L[k].dataset.id);
+        $$('#col .para').forEach(r => r.classList.toggle('picking', selP.has(r.dataset.id)));
+      };
+      const loop = () => {
+        const m = $('#main').getBoundingClientRect(), edge = 50;
+        let v = 0;
+        if (y < m.top + edge) v = -Math.min(40, (m.top + edge - y) / 3);
+        else if (y > m.bottom - edge) v = Math.min(40, (y - (m.bottom - edge)) / 3);
+        if (v) $('#main').scrollTop += v;
+        const k = idxAt(y); if (k !== cur) { cur = k; paint(); }
+        raf = requestAnimationFrame(loop);
+      };
+      const move = ev => {
+        y = ev.clientY;
+        if (!moving && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) { moving = true; try { colEl.setPointerCapture(pidv); } catch {} paint(); raf = requestAnimationFrame(loop); }
+      };
+      const up = () => {
+        colEl.removeEventListener('pointermove', move); colEl.removeEventListener('pointerup', up); colEl.removeEventListener('pointercancel', up);
+        cancelAnimationFrame(raf);
+        $$('#col .picking').forEach(r => r.classList.remove('picking'));
+        if (!moving) return;                                          // לחיצה רגילה – מטופלת ב-click
+        justMarked = true; setTimeout(() => justMarked = false, 60);
+        applySel();
+        const last = L[cur]; setActive(last.dataset.id, false); last.querySelector('.tin')?.focus({ preventScroll: true });
+      };
+      colEl.addEventListener('pointermove', move); colEl.addEventListener('pointerup', up); colEl.addEventListener('pointercancel', up);
     });
   }
   $$('.para:not(.h)', $('#col')).forEach(row => {
