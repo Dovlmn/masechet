@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-02.5';
+const BUILD = '2026-12-02.6';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -382,7 +382,7 @@ function renderSide() {
     <button class="ib more" data-pop data-tm="${t.id}" aria-label="אפשרויות נושא">${ic('more')}</button></div>`;
   s.innerHTML = `<h3>שלד <button class="addt" id="at">${ic('plus')} נושא</button></h3>
     <div id="tree">${tops().map(t => row(t, false) + kids(t.id).map(k => row(k, true)).join('')).join('')}</div>
-    ${P.topics.length ? '' : '<div class="hint" style="margin:6px">נושאים נוצרים תוך כדי קריאה: פשוט מקלידים – השם נכתב לפסקה המסומנת – ו־Enter. Tab עובר לפסקה הבאה.</div>'}
+    ${P.topics.length ? '' : '<div class="hint" style="margin:6px">נושאים נוצרים תוך כדי קריאה: לחיצה על פסקה מעמידה את הסמן בשדה הנושא שלה; מקלידים ו־Enter. Tab עובר לפסקה הבאה. לעריכת הטקסט – לחיצה כפולה.</div>'}
     <div class="sys">
       <div class="tn ${view.topic === 'un' ? 'sel' : ''}" data-sys="un"><span class="nm">לא משויך</span><span class="ct">${un}</span></div>
       ${tr ? `<div class="tn ${view.topic === 'trash' ? 'sel' : ''}" data-sys="trash"><span class="nm">פסקאות שנמחקו</span><span class="ct">${tr}</span></div>` : ''}
@@ -445,14 +445,31 @@ function marginRead(p, n) {
 function renderRead() {
   const nums = numbers();
   $('#col').innerHTML = live().map(p => `<div class="para ${p.t === 'h' ? 'h l' + p.lvl : ''} ${p.t === 'p' && !p.a.length ? 'un' : ''}" data-id="${p.id}">
-    <div class="txt" contenteditable="true" dir="rtl">${p.html}</div>${marginRead(p, nums[p.id])}</div>`).join('')
+    <div class="txt" contenteditable="false" dir="rtl">${p.html}</div>${marginRead(p, nums[p.id])}</div>`).join('')
     || '<div class="empty">אין פסקאות.</div>';
   bindParas($('#col'), true);
   $$('.para', $('#col')).forEach(bindMargin);
+  $$('.para .txt', $('#col')).forEach(el => {
+    const row = el.closest('.para'), pid = row.dataset.id;
+    el.addEventListener('click', () => {
+      if (el.isContentEditable) return;
+      if (!getSelection().isCollapsed) return;            // גרירה לבחירת טקסט – לא להפריע
+      if (row.classList.contains('h')) return;
+      setActive(pid, false); row.querySelector('.tin')?.focus({ preventScroll: true });
+    });
+    el.addEventListener('dblclick', e => { if (!el.isContentEditable) startEdit(el, e.clientX, e.clientY); });
+    el.addEventListener('blur', () => { el.contentEditable = 'false'; });
+  });
   const keep = activePid && $(`.para[data-id="${activePid}"]:not(.h)`);
   setActive(keep ? activePid : (live().find(p => p.t === 'p' && !p.a.length) || live().find(p => p.t === 'p'))?.id, true);
 }
 
+function startEdit(el, x, y) {
+  el.contentEditable = 'true'; el.focus();
+  const r = x != null && document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
+  const s = getSelection(); s.removeAllRanges();
+  if (r && el.contains(r.startContainer)) s.addRange(r); else { const q = document.createRange(); q.selectNodeContents(el); q.collapse(false); s.addRange(q); }
+}
 /* --- active paragraph: typing goes straight to its topic field --- */
 let activePid = null, scrollLockUntil = 0;
 const FINE = matchMedia('(pointer:fine)').matches;
@@ -611,7 +628,7 @@ function splitPara(pid, el) {
   for (const tid of p.a) { const o = P.order[tid]; if (o) { const i = o.indexOf(pid); if (i >= 0) o.splice(i + 1, 0, np.id); } }
   if (!plain(p.html).trim()) { P.paras.splice(P.paras.indexOf(p), 1); }
   save(); render();
-  const ne = $(`.para[data-id="${np.id}"] .txt`); if (ne) placeCaret(ne, false);
+  const ne = $(`.para[data-id="${np.id}"] .txt`); if (ne) { ne.contentEditable = 'true'; placeCaret(ne, false); }
   toast('הפסקה פוצלה', () => { P = snap; save(); render(); });
 }
 function mergeUp(pid) {
@@ -630,6 +647,7 @@ function mergeUp(pid) {
   render();
   const el = $(`.para[data-id="${prev.id}"] .txt`);
   if (el) {
+    el.contentEditable = 'true';
     // place caret at junction marker (U+2063), then remove it
     const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n;
     while ((n = w.nextNode())) { const k = n.nodeValue.indexOf('⁣'); if (k >= 0) { n.nodeValue = n.nodeValue.replace('⁣', ''); el.focus(); const r = document.createRange(); r.setStart(n, k); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); break; } }
@@ -645,6 +663,7 @@ function paraMenu(btn, pid) {
   const orig = p.o != null && P.original[p.o] ? P.original[p.o].html : null;
   const changed = orig != null && orig !== p.html;
   const pop = openPop(btn, `<div class="menu">
+    ${view.mode === 'read' ? '<button data-a="ed">עריכת הטקסט</button>' : ''}
     ${p.t === 'p' ? '<button data-a="h">הפיכה לכותרת</button>' : '<button data-a="p">הפיכה לפסקה</button>'}
     ${changed ? '<button data-a="orig">הצגת הנוסח המקורי</button>' : ''}
     <button data-a="del" class="dz">מחיקת ${p.t === 'h' ? 'הכותרת' : 'הפסקה'}</button></div>`);
@@ -656,6 +675,7 @@ function paraMenu(btn, pid) {
       return;
     }
     closePop();
+    if (a === 'ed') { const t = $(`.para[data-id="${pid}"] .txt`); if (t) startEdit(t); }
     if (a === 'h') withUndo('הפסקה הפכה לכותרת', () => { p.t = 'h'; p.lvl = 2; });
     if (a === 'p') withUndo('הכותרת הפכה לפסקה', () => { p.t = 'p'; p.lvl = 0; });
     if (a === 'del') withUndo('נמחק – אפשר לשחזר מ"פסקאות שנמחקו"', () => { p.del = true; });

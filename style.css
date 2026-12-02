@@ -80,7 +80,8 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stro
 /* paragraphs */
 .para{display:grid;grid-template-columns:minmax(0,1fr) var(--mg);gap:16px;position:relative}
 .txt{font-family:var(--serif);font-size:19px;line-height:1.85;margin:0 0 14px;outline:none;border-radius:4px;padding:0 4px;white-space:pre-wrap;word-wrap:break-word}
-.txt:focus{background:var(--sheet);box-shadow:0 0 0 1px var(--line)}
+.txt[contenteditable=true]:focus{background:var(--sheet);box-shadow:0 0 0 1px var(--line)}
+.para .txt[contenteditable=false]{cursor:pointer}
 .para.h .txt{font-weight:700;font-size:22px;margin-top:10px}
 .para.h.l2 .txt{font-size:20px}
 .para.flash .txt{background:var(--hl);transition:background 1.2s}
