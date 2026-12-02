@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-02.19';
+const BUILD = '2026-12-02.20';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -488,14 +488,14 @@ function render() {
 
 
 /* ---------- multi-select paragraphs ---------- */
-const selP = new Set(); let selAnchor = null;
+const selP = new Set(); let selAnchor = null, justMarked = false;
 function applySel() {
-  $$('.para').forEach(r => r.classList.toggle('picked', selP.has(r.dataset.id)));
+  $$('.para').forEach(r => { const on = selP.has(r.dataset.id); r.classList.toggle('picked', on); if (!r.classList.contains('h') && !NARROW() && view.mode === 'read') r.draggable = on; });
   let bar = $('#selbar');
-  if (selP.size > 1) {
+  if (selP.size >= 1) {
     if (!bar) { bar = document.createElement('div'); bar.id = 'selbar'; document.body.append(bar); }
     const w = [...selP].map(para).filter(Boolean).reduce((s, p) => s + wc(p), 0);
-    bar.innerHTML = `<b>${selP.size}</b> פסקאות מסומנות (${fmt(w)} מילים) · גרור אחת מהן לנושא בשלד · <button id="selx">ביטול הסימון</button>`;
+    bar.innerHTML = `<b>${selP.size}</b> ${selP.size === 1 ? 'פסקה מסומנת' : 'פסקאות מסומנות'} (${fmt(w)} מילים) · גרור לנושא בשלד, או הקלד נושא ו־Enter · <button id="selx">ביטול הסימון</button>`;
     $('#selx').onclick = clearSel;
   } else bar?.remove();
 }
@@ -528,7 +528,7 @@ function renderSide() {
     <h3>שלד <span class="legend">מילים · פסקאות</span> <button class="addt" id="at">${ic('plus')} נושא</button></h3>
     <div id="tree">${tops().map(t => row(t, false) + kids(t.id).map(k => row(k, true)).join('')).join('')}</div>
     <div class="tn newdrop" id="newdrop">${ic('plus')} גרירה לכאן – נושא חדש</div>
-    ${P.topics.length ? '' : '<div class="hint" style="margin:6px">נושאים נוצרים תוך כדי קריאה: לחיצה על פסקה מעמידה את הסמן בשדה הנושא שלה; מקלידים ו־Enter. Tab עובר לפסקה הבאה, ו־Enter בשדה ריק משייך לאותו נושא כמו הפסקה הקודמת. לסימון כמה פסקאות: לוחצים על העיגול שמימין לפסקה וגוררים למטה, ואז גוררים אותן לנושא. לעריכת הטקסט – לחיצה כפולה.</div>'}
+    ${P.topics.length ? '' : '<div class="hint" style="margin:6px">נושאים נוצרים תוך כדי קריאה: לחיצה על פסקה מעמידה את הסמן בשדה הנושא שלה; מקלידים ו־Enter. Tab עובר לפסקה הבאה, ו־Enter בשדה ריק משייך לאותו נושא כמו הפסקה הקודמת. לסימון: מסמנים בעכבר כמו טקסט רגיל – כל פסקה שהסימון נוגע בה מסומנת – ואז גוררים לנושא. לעריכת הטקסט – לחיצה כפולה.</div>'}
     <div class="sys">
       <div class="tn ${view.topic === 'un' ? 'sel' : ''}" data-sys="un"><span class="nm">לא משויך</span><span class="wc">${fmt(unW)}</span><span class="ct">${un}</span></div>
       ${tr ? `<div class="tn ${view.topic === 'trash' ? 'sel' : ''}" data-sys="trash"><span class="nm">פסקאות שנמחקו</span><span class="ct">${tr}</span></div>` : ''}
@@ -549,7 +549,7 @@ function renderSide() {
       if (!todo.length) { toast(ids.length > 1 ? 'הפסקאות כבר משויכות לנושא הזה' : 'הפסקה כבר משויכת לנושא הזה'); return; }
       todo.forEach(id => assign(id, tid)); save();
       if (view.mode === 'read' && !NARROW()) todo.forEach(id => refreshMargin(id)); else render();
-      if (ids.length > 1) clearSel();
+      clearSel();
       renderSide();
       const row2 = $(`.tn[data-tid="${tid}"]`); row2?.classList.add('flashrow'); setTimeout(() => row2?.classList.remove('flashrow'), 900);
       if (fresh) renameInline(tid); else toast(todo.length > 1 ? `${todo.length} פסקאות שויכו ל"${tname(tid)}"` : `שויך ל"${tname(tid)}"`, () => { P = snap; save(); render(); });
@@ -622,7 +622,7 @@ function renderRead() {
   const nums = numbers();
   const nar = NARROW();
   $('#col').innerHTML = live().map(p => `<div class="para ${p.t === 'h' ? 'h l' + p.lvl : ''} ${p.t === 'p' && !p.a.length ? 'un' : ''}" data-id="${p.id}">
-    ${nar ? '' : `<div class="gut" title="סימון: לחיצה, או לחיצה וגרירה למטה על כמה פסקאות">${p.t === 'p' ? '<span></span>' : ''}</div>`}<div class="txt" contenteditable="false" dir="rtl">${p.html}</div>${nar ? (p.t === 'p' ? `<div class="mtags">${esc(p.a.map(tname).join(' · '))}</div>` : '') : marginRead(p, nums[p.id])}</div>`).join('')
+    <div class="txt" contenteditable="false" dir="rtl">${p.html}</div>${nar ? (p.t === 'p' ? `<div class="mtags">${esc(p.a.map(tname).join(' · '))}</div>` : '') : marginRead(p, nums[p.id])}</div>`).join('')
     || '<div class="empty">אין פסקאות.</div>';
   bindParas($('#col'), true);
   $$('.para', $('#col')).forEach(bindMargin);
@@ -632,6 +632,7 @@ function renderRead() {
     el.addEventListener('click', e => {
       if (el.isContentEditable) return;
       if (row.classList.contains('h')) return;
+      if (justMarked) return;
       if (e.shiftKey || e.ctrlKey || e.metaKey) {
         getSelection().removeAllRanges();
         if (e.shiftKey && selAnchor) { rangeSel(selAnchor, pid); }
@@ -647,7 +648,7 @@ function renderRead() {
       setActive(pid, false); row.querySelector('.tin')?.focus({ preventScroll: true });
     });
     el.addEventListener('dblclick', e => { if (!el.isContentEditable) startEdit(el, e.clientX, e.clientY); });
-    el.addEventListener('blur', () => { el.contentEditable = 'false'; row.draggable = true; });
+    el.addEventListener('blur', () => { el.contentEditable = 'false'; row.draggable = selP.has(pid); });
   });
   applySel();
   if (NARROW()) {
@@ -660,36 +661,20 @@ function renderRead() {
     return;
   }
   const colEl = $('#col');
-  if (!colEl._paint) colEl._paint = 1, colEl.addEventListener('pointerdown', e => {
-    const g = e.target.closest('.gut'); if (!g || e.button !== 0) return;
-    const row = g.closest('.para'); if (!row || row.classList.contains('h')) return;
-    e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch {}
-    const L = $$('.para:not(.h)', colEl), start = L.indexOf(row), base = new Set(selP);
-    const adding = !selP.has(row.dataset.id);
-    let last = start, lastY = e.clientY, raf;
-    const apply = idx => {
-      selP.clear(); base.forEach(x => selP.add(x));
-      const [i, j] = start <= idx ? [start, idx] : [idx, start];
-      for (let k = i; k <= j; k++) adding ? selP.add(L[k].dataset.id) : selP.delete(L[k].dataset.id);
-      applySel();
-    };
-    const find = y => { for (let k = 0; k < L.length; k++) { const r = L[k].getBoundingClientRect(); if (y < r.bottom + 6) return k; } return L.length - 1; };
-    apply(start);
-    const tick = () => {
-      const m = $('#main').getBoundingClientRect();
-      if (lastY < m.top + 50) $('#main').scrollTop -= 14; else if (lastY > m.bottom - 50) $('#main').scrollTop += 14;
-      const k = find(lastY); if (k !== last) { last = k; apply(k); }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    const move = ev => { lastY = ev.clientY; };
-    const up = () => { cancelAnimationFrame(raf); g.removeEventListener('pointermove', move); selAnchor = L[last]?.dataset.id || selAnchor; };
-    g.addEventListener('pointermove', move);
-    g.addEventListener('pointerup', up, { once: true });
-    g.addEventListener('pointercancel', up, { once: true });
+  if (!colEl._paint) colEl._paint = 1, document.addEventListener('mouseup', e => {
+    if (view.mode !== 'read' || NARROW() || !$('#col')?.contains(e.target)) return;
+    const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return;
+    if ($('#col .txt[contenteditable=true]')) return;              // בעריכת טקסט – סימון רגיל
+    const hit = $$('#col .para:not(.h)').filter(r => s.containsNode(r, true));
+    if (!hit.length) return;
+    if (!(e.ctrlKey || e.metaKey)) selP.clear();
+    hit.forEach(r => selP.add(r.dataset.id));
+    s.removeAllRanges(); justMarked = true; setTimeout(() => justMarked = false, 50);
+    applySel();
+    const last = hit[hit.length - 1]; setActive(last.dataset.id, false); last.querySelector('.tin')?.focus({ preventScroll: true });
   });
   $$('.para:not(.h)', $('#col')).forEach(row => {
-    row.draggable = true;
+    row.draggable = selP.has(row.dataset.id);
     row.addEventListener('dragstart', e => {
       if (e.target !== row) return;
       const multi = selP.has(row.dataset.id) && selP.size > 1;
@@ -812,7 +797,8 @@ function bindMargin(row) {
     const targets = selP.has(pid) && selP.size > 1 ? [...selP] : [pid];
     targets.forEach(x => assign(x, tid)); save(); act = 0; close();
     targets.filter(x => x !== pid).forEach(x => refreshMargin(x)); refreshMargin(pid, true);
-    if (targets.length > 1) { toast(`${targets.length} פסקאות שויכו ל"${tname(tid)}"`); clearSel(); }
+    if (targets.length > 1) toast(`${targets.length} פסקאות שויכו ל"${tname(tid)}"`);
+    if (selP.size) clearSel();
   };
   inp.addEventListener('focus', () => {
     act = 0; wantRecent = false; if (activePid !== pid) setActive(pid, false);
