@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-02.7';
+const BUILD = '2026-12-02.8';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -395,6 +395,7 @@ async function home() {
   $('#app').innerHTML = `<div class="home">
     <h1 class="brand">מסכת</h1><p class="sub">קריאה, שיוך לנושאים, ושלד רעיוני לעריכה</p>
     <div class="actions"><button class="btn pri" id="hn">${ic('plus')} שיעור חדש</button>
+      <button class="btn ${Sync.key ? '' : 'pri'}" id="hs2">${Sync.key ? 'סנכרון: ' + (SYNC_LABEL[Sync.state] || '') : 'חיבור סנכרון בין המכשירים'}</button>
       <button class="btn" id="hb">גיבוי של הכול</button>
       <label class="btn" style="cursor:pointer">שחזור מגיבוי<input type="file" id="hr" accept=".json,application/json" hidden></label></div>
     <div class="plist">${list.length ? list.map(p => `<div class="prow" data-id="${p.id}"><span class="t">${esc(p.title)}</span>
@@ -407,7 +408,7 @@ async function home() {
       גיבוי אחרון: ${lb ? new Date(lb).toLocaleDateString('he-IL') : 'עדיין לא בוצע'}. · גרסה ${BUILD}
     </div></div>`;
   $('#hn').onclick = newDialog;
-  $('#hs').onclick = syncDialog;
+  $('#hs').onclick = syncDialog; $('#hs2').onclick = syncDialog;
   $('#hb').onclick = backupAll;
   $('#hr').onchange = e => e.target.files[0] && restore(e.target.files[0]);
   $$('.prow').forEach(r => r.onclick = e => { if (!e.target.closest('[data-more]')) openProject(r.dataset.id); });
@@ -436,7 +437,7 @@ async function openProject(id) {
       <div class="title" id="pt" contenteditable="plaintext-only" spellcheck="false"></div>
       <span class="sp"></span>
       <div class="seg"><button id="vr">טקסט</button><button id="vt">נושא</button></div>
-      <span id="syncst" class="syncst ${Sync.key ? Sync.state : 'off'}" title="${SYNC_LABEL[Sync.key ? Sync.state : 'off']}"></span>
+      <button id="syncbtn" class="ib" title="סנכרון" aria-label="סנכרון"><span id="syncst" class="syncst ${Sync.key ? Sync.state : 'off'}" title="${SYNC_LABEL[Sync.key ? Sync.state : 'off']}"></span></button>
       <button class="ib" id="px" data-pop aria-label="ייצוא">${ic('down')}</button>
     </div>
     <aside class="side" id="side"></aside><div class="scrim" id="scrim"></div>
@@ -444,6 +445,7 @@ async function openProject(id) {
   $('#pt').textContent = P.title;
   $('#pt').oninput = () => { P.title = $('#pt').textContent.trim() || 'שיעור ללא שם'; save(); };
   $('#pt').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } };
+  $('#syncbtn').onclick = syncDialog;
   $('#pb').onclick = async () => { await flush(); home(); };
   $('#pd').onclick = () => $('.proj').classList.add('drawer');
   $('#scrim').onclick = () => $('.proj').classList.remove('drawer');
