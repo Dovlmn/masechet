@@ -438,9 +438,8 @@ function topicMenu(btn, tid) {
 /* ---------- reading view ---------- */
 function marginRead(p, n) {
   if (p.t === 'h') return `<div class="mg"><div class="num"><span></span><button class="ib" data-pop data-pm="${p.id}" aria-label="אפשרויות">${ic('more')}</button></div></div>`;
-  return `<div class="mg"><div class="num"><span>${n}</span>${p.a.length ? `<button class="ib" data-pop data-add="${p.id}" title="שיוך לנושא נוסף" aria-label="שיוך לנושא נוסף">${ic('plus')}</button>` : ''}<button class="ib" data-pop data-pm="${p.id}" aria-label="אפשרויות פסקה">${ic('more')}</button></div>
-    ${p.a.map(a => `<span class="chip"><span class="cn" data-go="${a}" title="${esc(tname(a))}">${esc(tname(a))}</span><button class="cx" data-un="${a}" data-pid="${p.id}" aria-label="ביטול שיוך">${ic('x', 'i')}</button></span>`).join('')}
-    ${p.a.length ? '' : `<button class="addc" data-pop data-add="${p.id}">+ שיוך</button>`}</div>`;
+  return `<div class="mg"><div class="num"><span>${n}</span><input class="tin" data-pop data-tin="${p.id}" placeholder="${p.a.length ? '+ נושא' : 'נושא…'}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="שיוך לנושא"><button class="ib" data-pop data-pm="${p.id}" aria-label="אפשרויות פסקה">${ic('more')}</button></div>
+    ${p.a.map(a => `<span class="chip"><span class="cn" data-go="${a}" title="${esc(tname(a))}">${esc(tname(a))}</span><button class="cx" data-un="${a}" data-pid="${p.id}" aria-label="ביטול שיוך">${ic('x', 'i')}</button></span>`).join('')}</div>`;
 }
 function renderRead() {
   const nums = numbers();
@@ -448,6 +447,82 @@ function renderRead() {
     <div class="txt" contenteditable="true" dir="rtl">${p.html}</div>${marginRead(p, nums[p.id])}</div>`).join('')
     || '<div class="empty">אין פסקאות.</div>';
   bindParas($('#col'), true);
+  $$('.para', $('#col')).forEach(bindMargin);
+}
+
+/* --- typing topics directly in the margin --- */
+function refreshMargin(pid, focus) {
+  const row = $(`.para[data-id="${pid}"]`); if (!row) return;
+  const p = para(pid);
+  const tmp = document.createElement('div'); tmp.innerHTML = marginRead(p, numbers()[pid]);
+  row.querySelector('.mg').replaceWith(tmp.firstElementChild);
+  row.classList.toggle('un', p.t === 'p' && !p.a.length);
+  bindMargin(row); renderSide();
+  if (focus) row.querySelector('.tin')?.focus();
+}
+function bindMargin(row) {
+  const mg = row.querySelector('.mg'); if (!mg) return;
+  const pid = row.dataset.id;
+  mg.querySelectorAll('[data-un]').forEach(b => b.onclick = () => {
+    const tid = b.dataset.un, snap = clone(P);
+    unassign(pid, tid); save(); refreshMargin(pid);
+    toast(`השיוך ל"${tname(tid) || snap.topics.find(t => t.id === tid)?.name}" בוטל`, () => { P = snap; save(); render(); });
+  });
+  mg.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go('topic', b.dataset.go));
+  mg.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => paraMenu(b, b.dataset.pm));
+  const inp = mg.querySelector('.tin'); if (!inp) return;
+  mg.addEventListener('mousedown', e => { if (e.target === mg || e.target.closest('.num span')) { e.preventDefault(); inp.focus(); } });
+  let act = 0, items = [];
+  const close = () => { const pop = $('#pop'); if (pop.dataset.owner === pid) closePop(); };
+  const show = () => {
+    const p = para(pid), q = inp.value.trim();
+    const pool = treeOrder().filter(t => !p.a.includes(t.id));
+    if (!q) items = P.recent.map(topic).filter(t => t && !p.a.includes(t.id)).slice(0, 6).map(t => ({ t }));
+    else {
+      items = pool.filter(t => t.name.includes(q)).sort((x, y) => (y.name.startsWith(q) - x.name.startsWith(q))).slice(0, 8).map(t => ({ t }));
+      if (!P.topics.some(t => t.name === q)) items.push({ create: q });
+    }
+    act = Math.min(act, Math.max(0, items.length - 1));
+    if (!items.length) { close(); return; }
+    const pop = $('#pop');
+    pop.innerHTML = `<div class="picker sugg"><div class="lst">${!q ? '<div class="lbl">אחרונים</div>' : ''}${items.map((it, i) => it.create
+      ? `<div class="it new ${i === act ? 'act' : ''}" data-i="${i}"><span class="ck">${ic('plus')}</span><span>נושא חדש: ${esc(it.create)}</span></div>`
+      : `<div class="it ${it.t.parent ? 'child' : ''} ${i === act ? 'act' : ''}" data-i="${i}"><span>${esc(it.t.name)}</span></div>`).join('')}</div></div>`;
+    pop.className = 'on'; pop.dataset.owner = pid;
+    const r = inp.getBoundingClientRect(), w = pop.firstElementChild.offsetWidth, h = pop.firstElementChild.offsetHeight;
+    let left = Math.max(8, Math.min(r.left, innerWidth - w - 8));
+    let top = r.bottom + 4; if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 4);
+    pop.style.cssText = `left:${left}px;top:${top}px`;
+    pop.querySelectorAll('.it').forEach(el => el.addEventListener('pointerdown', ev => { ev.preventDefault(); choose(+el.dataset.i); }));
+  };
+  const choose = i => {
+    const it = items[i]; if (!it) return;
+    let tid;
+    if (it.create) { const t = { id: uid(), name: it.create, idea: '', parent: null }; P.topics.push(t); tid = t.id; }
+    else tid = it.t.id;
+    assign(pid, tid); save(); act = 0; close(); refreshMargin(pid, true);
+  };
+  inp.addEventListener('focus', () => { act = 0; show(); });
+  inp.addEventListener('input', () => { act = 0; show(); });
+  inp.addEventListener('blur', () => setTimeout(close, 120));
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); act = Math.min(act + 1, items.length - 1); show(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); act = Math.max(act - 1, 0); show(); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (inp.value.trim() || items.length) choose(act); }
+    else if (e.key === 'Backspace' && !inp.value) {
+      const p = para(pid); if (!p.a.length) return;
+      e.preventDefault(); const tid = p.a[p.a.length - 1], snap = clone(P), nm = tname(tid);
+      unassign(pid, tid); save(); refreshMargin(pid, true);
+      toast(`השיוך ל"${nm}" בוטל`, () => { P = snap; save(); render(); });
+    }
+    else if (e.key === 'Tab') {
+      e.preventDefault(); close();
+      const rows = $$('.para:not(.h)'); const k = rows.findIndex(x => x.dataset.id === pid);
+      const nx = rows[k + (e.shiftKey ? -1 : 1)];
+      if (nx) { nx.querySelector('.tin').focus(); nx.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    }
+    else if (e.key === 'Escape') { close(); placeCaret(row.querySelector('.txt'), true); }
+  });
 }
 
 function bindParas(root, structural) {
@@ -457,7 +532,8 @@ function bindParas(root, structural) {
     el.addEventListener('paste', e => { e.preventDefault(); const t = e.clipboardData.getData('text/plain'); document.execCommand('insertText', false, t.replace(/\r?\n+/g, ' ')); });
     el.addEventListener('keydown', e => {
       if ((e.ctrlKey || e.metaKey) && ['b', 'i', 'u'].includes(e.key.toLowerCase())) return;
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (structural) splitPara(pid, el); }
+      if (e.key === 'Tab' && !e.shiftKey && structural) { const t = el.closest('.para')?.querySelector('.tin'); if (t) { e.preventDefault(); t.focus(); } }
+      else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (structural) splitPara(pid, el); }
       else if (e.key === 'Backspace' && structural && caretAtStart(el)) { if (mergeUp(pid)) e.preventDefault(); }
     });
   });
