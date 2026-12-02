@@ -170,3 +170,7 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stro
 .para.act .mg{border-right:2px solid var(--accent)}
 .para.act .tin{border-bottom:1px solid var(--accent)}
 .para.act .tin::placeholder{color:var(--ink2)}
+
+.syncst{width:9px;height:9px;border-radius:50%;background:var(--line2);display:inline-block;margin:0 6px}
+.syncst.ok{background:#3f9a6b}.syncst.pending{background:#d1a33a}.syncst.offline{background:var(--mute)}.syncst.badkey{background:var(--danger)}
+.lnk{color:var(--accent);text-decoration:underline;font-size:13px}
