@@ -299,3 +299,6 @@ body.tab .para.picked .txt{background:var(--hl)}
 
 
 #col .txt::selection,#col .txt *::selection{background:rgba(45,106,102,.30);color:inherit}
+
+::highlight(pick){background-color:#F2DC94;color:inherit}
+body.hlsel .para.picked .txt{background:none}

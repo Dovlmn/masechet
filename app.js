@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-03.28';
+const BUILD = '2026-12-03.29';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -488,7 +488,37 @@ function render() {
 
 
 /* ---------- multi-select paragraphs ---------- */
-const selP = new Set(); let selAnchor = null, justMarked = false;
+const selP = new Set(); let selAnchor = null, justMarked = false, cut = null;   // cut: סימון שמתחיל/נגמר באמצע פסקה – הפיצול נעשה רק בשיוך
+const HL = typeof CSS !== 'undefined' && CSS.highlights && typeof Highlight !== 'undefined';
+function markHL() {
+  if (!HL) return; CSS.highlights.delete('pick');
+  document.body.classList.toggle('hlsel', selP.size > 0);
+  if (!selP.size) return;
+  const rs = [];
+  $$('#col .para.picked .txt').forEach(t => {
+    const id = t.closest('.para').dataset.id, len = t.textContent.length;
+    const s = cut && id === cut.sPid ? cut.sOff : 0, e = cut && id === cut.ePid ? cut.eOff : len;
+    const a = pointAt(t, s), b = pointAt(t, e), r = document.createRange();
+    try { r.setStart(a.node, a.off); r.setEnd(b.node, b.off); rs.push(r); } catch {}
+  });
+  CSS.highlights.set('pick', new Highlight(...rs));
+}
+function materialize() {                                          // מבצע את הפיצול של סימון חלקי, ומחזיר את הפסקאות המסומנות
+  const order = live().filter(p => p.t === 'p').map(p => p.id);
+  if (!cut) return order.filter(id => selP.has(id));
+  const c = cut; cut = null;
+  const others = [...selP];
+  if (c.cutEnd) splitAtOffset(c.ePid, c.eOff);
+  let first = c.sPid;
+  if (c.cutStart) first = splitAtOffset(c.sPid, c.sOff) || c.sPid;
+  const Lp = live().filter(p => p.t === 'p').map(p => p.id);
+  const last = c.sPid === c.ePid && c.cutStart ? first : c.ePid;
+  const i1 = Lp.indexOf(first), i2 = Lp.indexOf(last);
+  const range = Lp.slice(i1, i2 + 1);
+  const extra = others.filter(id => !Lp.slice(Lp.indexOf(c.sPid), i2 + 1).includes(id) && id !== c.sPid);
+  selP.clear(); [...range, ...extra].forEach(id => selP.add(id));
+  return Lp.filter(id => selP.has(id));
+}
 function applySel() {
   $$('.para').forEach(r => { const on = selP.has(r.dataset.id); r.classList.toggle('picked', on); if (!r.classList.contains('h') && !NARROW() && !TAB() && view.mode === 'read') r.draggable = on; });
   let bar = $('#selbar');
@@ -498,8 +528,9 @@ function applySel() {
     bar.innerHTML = `<b>${selP.size}</b> ${selP.size === 1 ? 'פסקה מסומנת' : 'פסקאות מסומנות'} (${fmt(w)} מילים) · ${TAB() ? 'אמור או הקלד נושא בשוליים' : 'גרור לנושא בשלד, או הקלד נושא ו־Enter'} · <button id="selx">ביטול הסימון</button>`;
     $('#selx').onclick = clearSel;
   } else bar?.remove();
+  markHL();
 }
-function clearSel() { selP.clear(); selAnchor = null; applySel(); }
+function clearSel() { selP.clear(); selAnchor = null; cut = null; applySel(); }
 function rangeSel(a, b) {
   const L = live().filter(p => p.t === 'p').map(p => p.id); let i = L.indexOf(a), j = L.indexOf(b); if (i < 0 || j < 0) return;
   if (i > j) [i, j] = [j, i]; for (let k = i; k <= j; k++) selP.add(L[k]);
@@ -549,15 +580,17 @@ function renderSide() {
     r.addEventListener('dragleave', () => r.classList.remove('drop'));
     r.addEventListener('drop', e => {
       if (!isPara(e)) return; e.preventDefault(); r.classList.remove('drop');
-      const ids = e.dataTransfer.getData('text/masechet-para').split(',').filter(id => para(id)); if (!ids.length) return;
+      let ids = e.dataTransfer.getData('text/masechet-para').split(',').filter(id => para(id)); if (!ids.length) return;
       const snap = clone(P);
+      if (cut && ids.some(id => selP.has(id))) { ids = materialize(); }
+      const splitDone = !!snap && snap.paras.length !== P.paras.length;
       let tid = r.dataset.tid, fresh = false;
       if (!tid) { const t = { id: uid(), name: 'נושא חדש', idea: '', parent: null }; P.topics.push(t); tid = t.id; fresh = true; }
       const todo = ids.filter(id => !para(id).a.includes(tid));
       if (!todo.length) { toast(ids.length > 1 ? 'הפסקאות כבר משויכות לנושא הזה' : 'הפסקה כבר משויכת לנושא הזה'); return; }
       todo.forEach(id => assign(id, tid)); save();
-      if (view.mode === 'read' && !NARROW()) todo.forEach(id => refreshMargin(id)); else render();
       clearSel();
+      if (view.mode === 'read' && !NARROW() && !splitDone) todo.forEach(id => refreshMargin(id)); else render();
       renderSide();
       const row2 = $(`.tn[data-tid="${tid}"]`); row2?.classList.add('flashrow'); setTimeout(() => row2?.classList.remove('flashrow'), 900);
       if (fresh) renameInline(tid); else toast(todo.length > 1 ? `${todo.length} פסקאות שויכו ל"${tname(tid)}"` : `שויך ל"${tname(tid)}"`, () => { P = snap; save(); render(); });
@@ -725,7 +758,8 @@ function renderRead() {
         if (!moving) return;                                          // לחיצה רגילה – מטופלת ב-click
         justMarked = true; setTimeout(() => justMarked = false, 60);
         getSelection().removeAllRanges();
-        // סימון של חלק מפסקה: מפצלים בגבולות הסימון, כך שרק הטקסט המסומן מסומן
+        // סימון של חלק מפסקה: נזכרים בגבולות; הפיצול יקרה רק כשמשייכים
+        cut = null;
         if (anchor && focus) {
           const A = { i: startIdx, off: offsetIn(L[startIdx].querySelector('.txt'), anchor.node, anchor.off) };
           const B = { i: cur, off: offsetIn(L[cur].querySelector('.txt'), focus.node, focus.off) };
@@ -733,19 +767,7 @@ function renderRead() {
           const sPid = L[s0.i].dataset.id, ePid = L[e0.i].dataset.id;
           const sLen = L[s0.i].querySelector('.txt').textContent.length, eLen = L[e0.i].querySelector('.txt').textContent.length;
           const cutEnd = e0.off > 2 && e0.off < eLen - 2, cutStart = s0.off > 2 && s0.off < sLen - 2 && !(sPid === ePid && e0.off - s0.off < 2);
-          if (cutEnd || cutStart) {
-            const snap = clone(P);
-            if (cutEnd) splitAtOffset(ePid, e0.off);
-            let first = sPid;
-            if (cutStart) first = splitAtOffset(sPid, s0.off) || sPid;
-            const Lp = live().filter(p => p.t === 'p').map(p => p.id);
-            const i1 = Lp.indexOf(first), i2 = Lp.indexOf(ePid === sPid && cutStart ? first : ePid);
-            selP.clear(); base.forEach(z => selP.add(z)); for (let k = i1; k <= i2; k++) selP.add(Lp[k]);
-            save(); render();
-            toast('הפסקה פוצלה לפי הסימון', () => { P = snap; save(); clearSel(); render(); });
-            const lastRow = $(`.para[data-id="${Lp[i2]}"]`); if (lastRow) { setActive(Lp[i2], false); lastRow.querySelector('.tin')?.focus({ preventScroll: true }); }
-            return;
-          }
+          if (cutEnd || cutStart) cut = { sPid, sOff: cutStart ? s0.off : 0, ePid, eOff: cutEnd ? e0.off : eLen, cutStart, cutEnd };
         }
         applySel();
         const last = L[cur]; setActive(last.dataset.id, false); last.querySelector('.tin')?.focus({ preventScroll: true });
@@ -874,9 +896,11 @@ function bindMargin(row) {
     let tid;
     if (it.create) { const t = { id: uid(), name: it.create, idea: '', parent: null }; P.topics.push(t); tid = t.id; }
     else tid = it.t.id;
-    const targets = selP.has(pid) && selP.size > 1 ? [...selP] : [pid];
+    const n0 = P.paras.length;
+    const targets = selP.has(pid) && (selP.size > 1 || cut) ? materialize() : [pid];
     targets.forEach(x => assign(x, tid)); save(); act = 0; close();
-    targets.filter(x => x !== pid).forEach(x => refreshMargin(x)); refreshMargin(pid, true);
+    if (P.paras.length !== n0) { clearSel(); render(); }
+    else { targets.filter(x => x !== pid).forEach(x => refreshMargin(x)); refreshMargin(pid, true); }
     if (targets.length > 1) toast(`${targets.length} פסקאות שויכו ל"${tname(tid)}"`);
     if (selP.size) clearSel();
   };
@@ -896,9 +920,9 @@ function bindMargin(row) {
       e.preventDefault();
       if (inp.value.trim() || items.length) choose(act);
       else {
-        const ts = prevTopics(pid), targets = selP.has(pid) && selP.size > 1 ? [...selP] : [pid];
+        const ts = prevTopics(pid), n0 = P.paras.length, targets = selP.has(pid) && (selP.size > 1 || cut) ? materialize() : [pid];
         let n = 0; targets.forEach(x => ts.forEach(t => { if (!para(x).a.includes(t)) { assign(x, t); n++; } }));
-        if (n) { save(); close(); targets.filter(x => x !== pid).forEach(x => refreshMargin(x)); refreshMargin(pid, true); if (targets.length > 1) clearSel(); }
+        if (n || P.paras.length !== n0) { save(); close(); if (P.paras.length !== n0) { clearSel(); render(); } else { targets.filter(x => x !== pid).forEach(x => refreshMargin(x)); refreshMargin(pid, true); if (targets.length > 1) clearSel(); } }
       }
     }
     else if (e.key === 'Backspace' && !inp.value) {
