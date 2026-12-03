@@ -133,3 +133,11 @@ svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 #toast.on{transform:translateX(-50%) translateY(0)}
 #toast button{color:var(--hl);font-weight:500}
 @media (prefers-reduced-motion:reduce){.mic.rec{animation:none}}
+
+/* selection */
+#cols .pp,#cols .sh{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+#cols ::selection{background:rgba(45,106,102,.28)}
+.selbar{position:fixed;z-index:31;display:flex;gap:2px;align-items:center;background:var(--accent);color:var(--sheet);border-radius:14px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.22)}
+.selbar button{display:inline-flex;align-items:center;gap:6px;padding:11px 14px;border-radius:10px;font-size:15px}
+.selbar svg.i{width:17px;height:17px}
+.selbar .bn{font-size:12px;opacity:.75;padding:0 8px}

@@ -94,7 +94,7 @@ async function openProject(id) {
   $('#bExp').onclick = exportMenu;
   $('#bDone').onclick = () => startChunk();
   $('#pNext').onclick = () => turn(1); $('#pPrev').onclick = () => turn(-1);
-  render();
+  render(); bindPen();
   const me = mapEndIdx(); const L = live();
   const target = L[Math.min(L.length - 1, me + 1)]; if (target && me >= 0) goToPara(target.id, false);
 }
@@ -133,7 +133,7 @@ const pos = () => Math.abs($flow().scrollLeft);
 function pages() { return Math.max(1, Math.ceil(($flow().scrollWidth - 2) / step)); }
 function pageInfo() { const n = pages(), k = Math.min(n, Math.round(pos() / step) + 1); const el = $('#pNum'); if (el) el.textContent = `${k} / ${n}`; }
 function setPage(k, smooth = true) { const f = $flow(); k = Math.max(0, Math.min(pages() - 1, k)); f.scrollTo({ left: -k * step, behavior: smooth ? 'smooth' : 'auto' }); setTimeout(pageInfo, smooth ? 350 : 0); }
-function turn(d) { setPage(Math.round(pos() / step) + d); }
+function turn(d) { closeSelBar(); setPage(Math.round(pos() / step) + d); }
 function pageOf(el) { const f = $flow(), fr = f.getBoundingClientRect(), r = el.getBoundingClientRect(); const fromRight = fr.right - r.right + pos(); return Math.max(0, Math.floor((fromRight + 4) / step)); }
 function goToPara(id, smooth = true) { const el = $(`#cols [data-id="${id}"]`); if (el) setPage(pageOf(el), smooth); }
 function visibleParas() { const fr = $flow().getBoundingClientRect(); return $$('#cols .pp').filter(el => { for (const r of el.getClientRects()) if (r.right > fr.left + 4 && r.left < fr.right - 4) return true; return false; }); }
@@ -182,7 +182,7 @@ function bubble(pp, x, y) {
     if (a === 'edit') editPara(p);
   };
 }
-document.addEventListener('pointerdown', e => { if ($('.bubble') && !e.target.closest('.bubble') && !e.target.closest('.pp')) closeBubble(); }, true);
+document.addEventListener('pointerdown', e => { if ($('.bubble') && !e.target.closest('.bubble') && !e.target.closest('.pp')) closeBubble(); if ($('.selbar') && !e.target.closest('.selbar') && !e.target.closest('#cols')) closeSelBar(); }, true);
 const para = id => P.paras.find(p => p.id === id);
 
 /* ---------- sheets ---------- */
@@ -224,7 +224,7 @@ function chunkSheet() {
   const s = sheet(`
     <div class="srow"><b class="stitle">כותרת לקטע</b><span id="cinfo" class="muted"></span><span style="flex:1"></span>
       <div class="seg" id="pick"><button data-p="start">תחילת הקטע</button><button data-p="end" class="on">סוף הקטע</button></div></div>
-    <div class="hint">נגיעה בפסקה בטקסט מזיזה את ${'<span id="pickw">סוף</span>'} הקטע.</div>
+    <div class="hint">אפשר לסמן בטקסט (אצבע או עיפרון) את כל הקטע, או לגעת בפסקה כדי להזיז את ${'<span id="pickw">סוף</span>'} הקטע.</div>
     <div class="srow"><div class="seg lvseg" id="lv">${[1, 2, 3].map(l => `<button data-l="${l}" class="${l === chunk.lv ? 'on' : ''}">רמה ${l}</button>`).join('')}</div></div>
     <div class="srow"><input id="ht" class="big" placeholder="מה היה כאן?" autocomplete="off" enterkeyhint="done"><button class="mic" id="hm" aria-label="אמירה בקול">${I('mic')}</button></div>
     <details id="sumd"><summary>+ סיכום (לא חובה)</summary><div class="srow"><textarea id="hs2" rows="3" placeholder="כמה משפטים על הקטע"></textarea><button class="mic" id="sm" aria-label="סיכום בקול">${I('mic')}</button></div></details>
@@ -278,25 +278,106 @@ function editHead(h) {
 }
 
 /* ---------- link a paragraph to another heading (for rewriting) ---------- */
-function linkSheet(p) {
-  const H = heads();
+function linkSheet(arg) {
+  const ps = Array.isArray(arg) ? arg : [arg], H = heads();
   if (!H.length) { toast('עדיין אין כותרות. קודם "סיימתי קטע".'); return; }
-  const own = H.filter(h => { const [a, b] = rangeOf(h, false); const k = idxMap()[p.id]; return k >= a && k < b; }).map(h => h.id);
-  const s = sheet(`<div class="srow"><b class="stitle">שיוך פסקה ${numbers()[p.id]} לכותרות</b><span style="flex:1"></span><button class="btn" id="cx">סגירה</button></div>
-    <div class="hint">הפסקה כבר שייכת לקטע שלה. כאן מוסיפים אותה גם לכותרות אחרות, לשימוש בשכתוב.</div>
+  const pos = idxMap(), nums = numbers();
+  const own = ps.length === 1 ? H.filter(h => { const [a, b] = rangeOf(h, false); const k = pos[ps[0].id]; return k >= a && k < b; }).map(h => h.id) : [];
+  const label = ps.length === 1 ? `פסקה ${nums[ps[0].id]}` : `${ps.length} פסקאות (${nums[ps[0].id]}–${nums[ps[ps.length - 1].id]})`;
+  const s = sheet(`<div class="srow"><b class="stitle">שיוך ${label} לכותרות</b><span style="flex:1"></span><button class="btn" id="cx">סגירה</button></div>
+    <div class="hint">הטקסט כבר שייך לקטע שלו. כאן מוסיפים אותו גם לכותרות אחרות, לשימוש בשכתוב.</div>
     <div class="srow"><input id="lq" class="big" placeholder="חיפוש כותרת" autocomplete="off"><button class="mic" id="lm">${I('mic')}</button></div>
     <div class="hlist" id="hl"></div>`, 'tall');
   const draw = () => {
     const q = norm($('#lq', s).value);
     $('#hl', s).innerHTML = H.filter(h => !q || norm(h.t).includes(q)).map(h => {
-      const on = p.h.includes(h.id), mine = own.includes(h.id);
+      const on = ps.every(p => p.h.includes(h.id)), mine = own.includes(h.id);
       return `<button class="hrow lv${h.lv} ${on ? 'on' : ''} ${mine ? 'mine' : ''}" data-h="${h.id}" ${mine ? 'disabled' : ''}><span class="ck">${on || mine ? I('check') : ''}</span><span>${esc(h.t)}</span>${mine ? '<span class="muted">הקטע שלה</span>' : ''}</button>`;
     }).join('');
-    $$('#hl [data-h]', s).forEach(b => b.onclick = () => { const id = b.dataset.h; p.h = p.h.includes(id) ? p.h.filter(x => x !== id) : [...p.h, id]; save(); draw(); const el = $(`#cols .pp[data-id="${p.id}"]`); el?.classList.toggle('linked', p.h.length > 0); });
+    $$('#hl [data-h]', s).forEach(b => b.onclick = () => {
+      const id = b.dataset.h, all = ps.every(p => p.h.includes(id));
+      ps.forEach(p => { p.h = all ? p.h.filter(x => x !== id) : (p.h.includes(id) ? p.h : [...p.h, id]); $(`#cols .pp[data-id="${p.id}"]`)?.classList.toggle('linked', p.h.length > 0); });
+      save(); draw();
+    });
   };
   $('#lq', s).oninput = draw; $('#lm', s).onclick = () => voice($('#lq', s), false, false, draw);
   $('#cx', s).onclick = closeSheet; draw();
 }
+
+/* ---------- text selection: finger (native long-press) or Pencil (drag right away) ---------- */
+const caretAt = (x, y) => {
+  if (document.caretRangeFromPoint) return document.caretRangeFromPoint(x, y);
+  const c = document.caretPositionFromPoint?.(x, y); if (!c) return null;
+  const r = document.createRange(); r.setStart(c.offsetNode, c.offset); return r;
+};
+let pen = null, lastTurn = 0;
+function bindPen() {
+  const f = $flow(); if (!f || f._pen) return; f._pen = 1;
+  f.addEventListener('touchstart', e => {
+    const t = e.touches[0];
+    if (!t || (t.touchType !== 'stylus' && !window.__penTest) || e.touches.length > 1 || !e.target.closest('#cols')) return;
+    e.preventDefault();                                   // העיפרון מסמן, לא גולל
+    closeSelBar(); closeBubble();
+    const r = caretAt(t.clientX, t.clientY); if (!r) return;
+    pen = { node: r.startContainer, off: r.startOffset, x: t.clientX, y: t.clientY, moved: false };
+    getSelection().removeAllRanges();
+  }, { passive: false });
+  f.addEventListener('touchmove', e => {
+    if (!pen) return; e.preventDefault();
+    const t = e.touches[0]; if (!t) return;
+    if (!pen.moved && Math.hypot(t.clientX - pen.x, t.clientY - pen.y) < 4) return;
+    pen.moved = true;
+    const r = caretAt(t.clientX, t.clientY);
+    if (r && $('#cols').contains(r.startContainer)) { try { getSelection().setBaseAndExtent(pen.node, pen.off, r.startContainer, r.startOffset); } catch {} }
+    const fr = f.getBoundingClientRect(), now = Date.now();
+    if (now - lastTurn > 800) { if (t.clientX < fr.left + 30) { lastTurn = now; turn(1); } else if (t.clientX > fr.right - 30) { lastTurn = now; turn(-1); } }
+  }, { passive: false });
+  const end = e => {
+    if (!pen) return; const p0 = pen; pen = null;
+    if (!p0.moved) {                                      // נגיעה בעיפרון = כמו נגיעה באצבע
+      const el = document.elementFromPoint(p0.x, p0.y);
+      el?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: p0.x, clientY: p0.y }));
+      return;
+    }
+    selSettled();
+  };
+  f.addEventListener('touchend', end); f.addEventListener('touchcancel', end);
+}
+function selParas() {
+  const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return [];
+  const cols = $('#cols'); if (!cols || !cols.contains(s.anchorNode) && !cols.contains(s.focusNode)) return [];
+  return $$('#cols .pp').filter(el => s.containsNode(el, true)).map(el => para(el.dataset.id)).filter(Boolean);
+}
+let selT;
+document.addEventListener('selectionchange', () => { if (!P || pen) return; clearTimeout(selT); selT = setTimeout(selSettled, 450); });
+function closeSelBar() { $('.selbar')?.remove(); }
+function selSettled() {
+  if (pen || !P || $('.mapov') || $('.sheet:not(.chunk)')) return;
+  const ps = selParas(); if (!ps.length) { closeSelBar(); return; }
+  const pos = idxMap();
+  if (chunk) {                                             // בזמן "סיימתי קטע": הסימון קובע את גבולות הקטע
+    chunk.s = pos[ps[0].id]; chunk.e = pos[ps[ps.length - 1].id]; paintChunk(); chunkInfo(); return;
+  }
+  closeBubble(); closeSelBar();
+  const s = getSelection(), rect = s.getRangeAt(0).getBoundingClientRect(), nums = numbers();
+  const b = document.createElement('div'); b.className = 'selbar';
+  b.innerHTML = `<span class="bn">${ps.length === 1 ? 'פסקה ' + nums[ps[0].id] : ps.length + ' פסקאות'}</span>
+    <button data-a="head">כותרת לקטע הזה</button><button data-a="link">${I('link')} שיוך לכותרת</button><button data-a="copy">העתקה</button><button data-a="x" aria-label="ביטול">${I('x')}</button>`;
+  document.body.append(b);
+  const w = b.offsetWidth, h = b.offsetHeight;
+  b.style.left = Math.max(8, Math.min(innerWidth - w - 8, rect.left + rect.width / 2 - w / 2)) + 'px';
+  b.style.top = (rect.bottom + h + 70 < innerHeight ? rect.bottom + 54 : Math.max(64, rect.top - h - 60)) + 'px';
+  b.onpointerdown = ev => ev.preventDefault();             // לא לאבד את הסימון בלחיצה
+  b.onclick = ev => {
+    const a = ev.target.closest('button')?.dataset.a; if (!a) return;
+    const text = s.toString(); closeSelBar();
+    if (a === 'copy') { navigator.clipboard?.writeText(text).then(() => toast('הועתק')).catch(() => toast('ההעתקה לא הצליחה')); return; }
+    s.removeAllRanges();
+    if (a === 'head') startChunkRange(pos[ps[0].id], pos[ps[ps.length - 1].id]);
+    if (a === 'link') linkSheet(ps);
+  };
+}
+function startChunkRange(s, e) { closeBubble(); chunk = { s, e, pick: 'end', lv: lastLv }; paintChunk(); chunkSheet(); }
 
 /* ---------- edit a paragraph ---------- */
 function editPara(p) {

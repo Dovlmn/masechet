@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-02.25';
+const BUILD = '2026-12-03.26';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -674,7 +674,16 @@ function renderRead() {
       const L = $$('#col .para:not(.h)'); if (!L.length) return;
       const startIdx = Math.max(0, L.indexOf(row.classList.contains('h') ? L.find(r => r.getBoundingClientRect().top > e.clientY) || L[L.length - 1] : row));
       const base = new Set(e.ctrlKey || e.metaKey ? selP : []);
-      const x0 = e.clientX, y0 = e.clientY; let y = e.clientY, moving = false, cur = startIdx, raf = 0;
+      const x0 = e.clientX, y0 = e.clientY; let y = e.clientY, x = e.clientX, moving = false, cur = startIdx, raf = 0;
+      const a0 = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+      const anchor = a0 && row.querySelector('.txt').contains(a0.startContainer) ? { node: a0.startContainer, off: a0.startOffset } : null;
+      const focusAt = () => {                                        // נקודת סוף מדויקת בתוך הטקסט, גם כשהעכבר מחוץ לטור
+        const t = L[cur].querySelector('.txt'), r = t.getBoundingClientRect(), m = $('#main').getBoundingClientRect();
+        const cx = Math.max(r.left + 3, Math.min(r.right - 3, x)), cy = Math.max(r.top + 3, Math.min(r.bottom - 3, Math.max(m.top + 2, Math.min(m.bottom - 2, y))));
+        const c = document.caretRangeFromPoint?.(cx, cy); return c && t.contains(c.startContainer) ? { node: c.startContainer, off: c.startOffset } : null;
+      };
+      let focus = null;
+      const showSel = () => { if (!anchor) return; const f = focusAt(); if (!f) return; focus = f; try { getSelection().setBaseAndExtent(anchor.node, anchor.off, f.node, f.off); } catch {} };
       const pidv = e.pointerId;
       const idxAt = yy => {
         if (yy <= L[0].getBoundingClientRect().top) return 0;
@@ -694,10 +703,11 @@ function renderRead() {
         else if (y > m.bottom - edge) v = Math.min(40, (y - (m.bottom - edge)) / 3);
         if (v) $('#main').scrollTop += v;
         const k = idxAt(y); if (k !== cur) { cur = k; paint(); }
+        showSel();
         raf = requestAnimationFrame(loop);
       };
       const move = ev => {
-        y = ev.clientY;
+        y = ev.clientY; x = ev.clientX;
         if (!moving && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) { moving = true; try { colEl.setPointerCapture(pidv); } catch {} paint(); raf = requestAnimationFrame(loop); }
       };
       const up = () => {
@@ -706,6 +716,29 @@ function renderRead() {
         $$('#col .picking').forEach(r => r.classList.remove('picking'));
         if (!moving) return;                                          // לחיצה רגילה – מטופלת ב-click
         justMarked = true; setTimeout(() => justMarked = false, 60);
+        getSelection().removeAllRanges();
+        // סימון של חלק מפסקה: מפצלים בגבולות הסימון, כך שרק הטקסט המסומן מסומן
+        if (anchor && focus) {
+          const A = { i: startIdx, off: offsetIn(L[startIdx].querySelector('.txt'), anchor.node, anchor.off) };
+          const B = { i: cur, off: offsetIn(L[cur].querySelector('.txt'), focus.node, focus.off) };
+          const [s0, e0] = (A.i < B.i || (A.i === B.i && A.off <= B.off)) ? [A, B] : [B, A];
+          const sPid = L[s0.i].dataset.id, ePid = L[e0.i].dataset.id;
+          const sLen = L[s0.i].querySelector('.txt').textContent.length, eLen = L[e0.i].querySelector('.txt').textContent.length;
+          const cutEnd = e0.off > 2 && e0.off < eLen - 2, cutStart = s0.off > 2 && s0.off < sLen - 2 && !(sPid === ePid && e0.off - s0.off < 2);
+          if (cutEnd || cutStart) {
+            const snap = clone(P);
+            if (cutEnd) splitAtOffset(ePid, e0.off);
+            let first = sPid;
+            if (cutStart) first = splitAtOffset(sPid, s0.off) || sPid;
+            const Lp = live().filter(p => p.t === 'p').map(p => p.id);
+            const i1 = Lp.indexOf(first), i2 = Lp.indexOf(ePid === sPid && cutStart ? first : ePid);
+            selP.clear(); base.forEach(z => selP.add(z)); for (let k = i1; k <= i2; k++) selP.add(Lp[k]);
+            save(); render();
+            toast('הפסקה פוצלה לפי הסימון', () => { P = snap; save(); clearSel(); render(); });
+            const lastRow = $(`.para[data-id="${Lp[i2]}"]`); if (lastRow) { setActive(Lp[i2], false); lastRow.querySelector('.tin')?.focus({ preventScroll: true }); }
+            return;
+          }
+        }
         applySel();
         const last = L[cur]; setActive(last.dataset.id, false); last.querySelector('.tin')?.focus({ preventScroll: true });
       };
@@ -900,6 +933,31 @@ function bindParas(root, structural) {
     const pop = openPop(b, `<div class="menu"><div class="lbl" style="font-size:12px;color:var(--mute);padding:6px 10px">מופיע גם ב:</div>${p.a.filter(a => a !== cur).map(a => `<button data-to="${a}">${esc(tname(a))}</button>`).join('')}</div>`);
     pop.onclick = e => { const to = e.target.closest('button')?.dataset.to; closePop(); if (to) go('topic', to); };
   });
+}
+
+
+function offsetIn(el, node, off) { const r = document.createRange(); r.selectNodeContents(el); try { r.setEnd(node, off); } catch { return 0; } return r.toString().length; }
+function pointAt(el, off) {                                      // DOM position for a character offset
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n, acc = 0;
+  while ((n = w.nextNode())) { if (acc + n.nodeValue.length >= off) return { node: n, off: off - acc }; acc += n.nodeValue.length; }
+  return { node: el, off: el.childNodes.length };
+}
+function splitAtOffset(pid, off) {                               // second part becomes a new paragraph with the same topics; returns its id
+  const p = para(pid); if (!p) return null;
+  const el = document.createElement('div'); el.innerHTML = p.html;
+  const total = el.textContent.length; if (off <= 0 || off >= total) return null;
+  const pt = pointAt(el, off);
+  const r1 = document.createRange(); r1.selectNodeContents(el); r1.setEnd(pt.node, pt.off);
+  const r2 = document.createRange(); r2.selectNodeContents(el); r2.setStart(pt.node, pt.off);
+  const d1 = document.createElement('div'), d2 = document.createElement('div');
+  d1.append(r1.cloneContents()); d2.append(r2.cloneContents());
+  const h1 = clean(d1.innerHTML).trim(), h2 = clean(d2.innerHTML).replace(/^(\s|<br>)+/, '');
+  if (!plain(h1).trim() || !plain(h2).trim()) return null;
+  p.html = h1;
+  const np = { id: uid(), t: 'p', lvl: 0, html: h2, del: false, a: [...p.a], o: p.o };
+  P.paras.splice(P.paras.indexOf(p) + 1, 0, np);
+  for (const tid of p.a) { const o = P.order[tid]; if (o) { const i = o.indexOf(pid); if (i >= 0) o.splice(i + 1, 0, np.id); } }
+  return np.id;
 }
 
 function caretAtStart(el) {
