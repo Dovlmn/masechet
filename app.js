@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-03.26';
+const BUILD = '2026-12-03.27';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -694,7 +694,7 @@ function renderRead() {
         selP.clear(); base.forEach(x => selP.add(x));
         const [i, j] = startIdx <= cur ? [startIdx, cur] : [cur, startIdx];
         for (let k = i; k <= j; k++) selP.add(L[k].dataset.id);
-        $$('#col .para').forEach(r => r.classList.toggle('picking', selP.has(r.dataset.id)));
+        if (!anchor) $$('#col .para').forEach(r => r.classList.toggle('picking', selP.has(r.dataset.id)));   // הצבע עוקב אחרי הסימון המדויק עצמו
       };
       const loop = () => {
         const m = $('#main').getBoundingClientRect(), edge = 50;
@@ -707,7 +707,7 @@ function renderRead() {
         raf = requestAnimationFrame(loop);
       };
       const move = ev => {
-        y = ev.clientY; x = ev.clientX;
+        y = ev.clientY; x = ev.clientX; if (moving) showSel();
         if (!moving && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) { moving = true; try { colEl.setPointerCapture(pidv); } catch {} paint(); raf = requestAnimationFrame(loop); }
       };
       const up = () => {
