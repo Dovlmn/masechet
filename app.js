@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-03.27';
+const BUILD = '2026-12-03.28';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -505,6 +505,14 @@ function rangeSel(a, b) {
   if (i > j) [i, j] = [j, i]; for (let k = i; k <= j; k++) selP.add(L[k]);
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && selP.size) clearSel(); });
+// הקשה בכל מקום מבטלת את הסימון (חוץ משדה הנושא, שבו משייכים את המסומן)
+document.addEventListener('click', e => {
+  if (!selP.size || justMarked) return;
+  if (e.target.closest('#pop, #selbar, .dlgwrap, #toast, #mbar, .pill')) return;
+  if (e.target.closest('.para.picked .tin')) return;          // השדה של פסקה מסומנת – שם משייכים את הסימון
+  if (e.target.closest('.para .txt')) return;               // מטופל בלחיצה על הפסקה עצמה
+  clearSel();
+});
 
 /* ---------- word counts ---------- */
 const wcCache = new Map();
