@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-03.29';
+const BUILD = '2026-12-08.30';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -387,31 +387,57 @@ async function requestPersist() {
 }
 
 /* ---------- HOME ---------- */
+function projStats(p) {
+  const L = (p.paras || []).filter(x => !x.del && x.t === 'p');
+  let words = 0, asg = 0;
+  for (const x of L) { const n = plain(x.html).trim().split(/\s+/).filter(Boolean).length; words += n; if ((x.a || []).length || (x.h || []).length) asg += n; }
+  return { words, paras: L.length, topics: (p.topics || []).length, heads: (p.heads || []).length, pct: words ? Math.round(asg / words * 100) : 0 };
+}
+function ago(t) {
+  const d = Math.floor((Date.now() - t) / 864e5);
+  if (d <= 0) return 'היום'; if (d === 1) return 'אתמול'; if (d < 7) return `לפני ${d} ימים`;
+  return new Date(t).toLocaleDateString('he-IL', { day: 'numeric', month: 'long' });
+}
 async function home() {
   P = null; history.replaceState(null, '', location.pathname);
   const list = (await DB.all()).sort((a, b) => b.updated - a.updated);
   let persisted = false; try { persisted = await navigator.storage?.persisted?.(); } catch {}
   const lb = +localStorage.getItem('masechet.lastBackup') || 0;
-  $('#app').innerHTML = `<div class="home">
-    <h1 class="brand">מסכת</h1><p class="sub">קריאה, שיוך לנושאים, ושלד רעיוני לעריכה</p>
-    <div class="actions"><button class="btn pri" id="hn">${ic('plus')} שיעור חדש</button>
-      <button class="btn ${Sync.key ? '' : 'pri'}" id="hs2">${Sync.key ? 'סנכרון: ' + (SYNC_LABEL[Sync.state] || '') : 'חיבור סנכרון בין המכשירים'}</button>
-      <button class="btn" id="hb">גיבוי של הכול</button>
-      <label class="btn" style="cursor:pointer">שחזור מגיבוי<input type="file" id="hr" accept=".json,application/json" hidden></label></div>
-    <div class="plist">${list.length ? list.map(p => `<div class="prow" data-id="${p.id}"><span class="t">${esc(p.title)}</span>
-      <span class="d">${new Date(p.updated).toLocaleDateString('he-IL')}</span>
-      <button class="ib" data-pop data-more="${p.id}" aria-label="אפשרויות">${ic('more')}</button></div>`).join('')
-      : '<div class="empty">עדיין אין שיעורים. התחל ב"שיעור חדש".</div>'}</div>
-    <div class="foot">
-      ${persisted ? '<b>האחסון במכשיר מוגן</b> – הדפדפן לא ימחק את הנתונים מעצמו.' : '<b>מומלץ להתקין את מסכת</b> (הוספה למסך הבית / התקנת אפליקציה בדפדפן), כדי שהאחסון במכשיר יהיה מוגן.'}<br>
-      <span id="homesync">${syncLine()}</span> <button class="lnk" id="hs">${Sync.key ? 'הגדרות סנכרון' : 'חיבור סנכרון'}</button><br>
-      גיבוי אחרון: ${lb ? new Date(lb).toLocaleDateString('he-IL') : 'עדיין לא בוצע'}. · גרסה ${BUILD}
-    </div></div>`;
+  $('#app').innerHTML = `<div class="hm">
+    <header class="hm-hero">
+      <img class="hm-emb" src="icons/emblem.png" alt="">
+      <h1 class="hm-title">מסכת</h1>
+      <p class="hm-tag">קוראים, ממפים לנושאים, ובונים שלד רעיוני לעריכה</p>
+      <div class="hm-orn" aria-hidden="true"><span></span><i></i><span></span></div>
+      <button class="hm-new" id="hn">${ic('plus')} שיעור חדש</button>
+    </header>
+    <section class="hm-list">
+      ${list.length ? `<div class="hm-sec"><h2>השיעורים שלך</h2><span>${list.length}</span></div>
+      <div class="hm-grid">${list.map(p => { const s = projStats(p); return `
+        <article class="hm-card" data-id="${p.id}" tabindex="0">
+          <div class="hm-ctop"><h3>${esc(p.title)}</h3><button class="ib" data-pop data-more="${p.id}" aria-label="אפשרויות">${ic('more')}</button></div>
+          <div class="hm-meta"><span>${fmt(s.words)} מילים</span><span>${s.topics ? s.topics + ' נושאים' : 'בלי נושאים עדיין'}</span>${s.heads ? `<span>${s.heads} כותרות</span>` : ''}</div>
+          <div class="hm-prog"><i style="width:${s.pct}%"></i></div>
+          <div class="hm-foot"><span>${s.pct}% ממופה</span><span>${ago(p.updated)}</span></div>
+        </article>`; }).join('')}</div>`
+      : `<div class="hm-empty"><h2>מתחילים בשיעור הראשון</h2><p>מעלים קובץ Word או מדביקים תמלול, קוראים, ומשייכים פסקאות לנושאים.</p></div>`}
+    </section>
+    <footer class="hm-bottom">
+      <div class="hm-tools">
+        <button class="hm-link" id="hs2"><span class="syncst ${Sync.key ? Sync.state : 'off'}"></span>${Sync.key ? 'סנכרון: ' + (SYNC_LABEL[Sync.state] || '') : 'חיבור סנכרון בין המכשירים'}</button>
+        <button class="hm-link" id="hb">גיבוי של הכול</button>
+        <label class="hm-link">שחזור מגיבוי<input type="file" id="hr" accept=".json,application/json" hidden></label>
+        <a class="hm-link" href="ipad/">גרסת האייפד</a>
+      </div>
+      <p>${persisted ? 'האחסון במכשיר מוגן' : 'מומלץ להתקין את מסכת כדי שהאחסון במכשיר יהיה מוגן'} · <span id="homesync">${syncLine()}</span> · גיבוי אחרון: ${lb ? new Date(lb).toLocaleDateString('he-IL') : 'עדיין לא'} · גרסה ${BUILD}</p>
+      <button id="hs" hidden></button>
+    </footer>
+  </div>`;
   $('#hn').onclick = newDialog;
   $('#hs').onclick = syncDialog; $('#hs2').onclick = syncDialog;
   $('#hb').onclick = backupAll;
   $('#hr').onchange = e => e.target.files[0] && restore(e.target.files[0]);
-  $$('.prow').forEach(r => r.onclick = e => { if (!e.target.closest('[data-more]')) openProject(r.dataset.id); });
+  $$('.hm-card').forEach(r => { r.onclick = e => { if (!e.target.closest('[data-more]')) openProject(r.dataset.id); }; r.onkeydown = e => { if (e.key === 'Enter') openProject(r.dataset.id); }; });
   $$('[data-more]').forEach(b => b.onclick = e => {
     e.stopPropagation(); const id = b.dataset.more;
     const pop = openPop(b, `<div class="menu"><button data-a="dup">שכפול</button><button data-a="del" class="dz">מחיקת השיעור</button></div>`);
