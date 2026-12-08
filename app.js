@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-08.42';
+const BUILD = '2026-12-08.43';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -1559,6 +1559,12 @@ function exportFlow() {
 
 /* ---------- boot ---------- */
 (async function boot() {
+  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r));
+  if ((typeof CLEAN_V === 'undefined' || CLEAN_V !== BUILD) && !sessionStorage.getItem('mHeal' + BUILD)) {   // קובץ ישן מהמטמון – מנקים ומרעננים פעם אחת
+    sessionStorage.setItem('mHeal' + BUILD, 1);
+    try { for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope.includes('/masechet/')) await r.unregister(); for (const k of await caches.keys()) if (k.startsWith('masechet-')) await caches.delete(k); } catch {}
+    location.reload(); return;
+  }
   await DB.open(); deviceClass(); lastLayout = NARROW() ? 'n' : TAB() ? 't' : 'd';
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {}); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !sessionStorage.getItem('mReloaded')) { sessionStorage.setItem('mReloaded', 1); Promise.resolve(flush()).then(() => location.reload()); } }); }
   const id = location.hash.slice(1);

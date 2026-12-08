@@ -1,5 +1,6 @@
 /* מסכת – ניקוי תמלול גולמי עם Claude, כרטיסי הכרעה ובנק מונחים */
 'use strict';
+const CLEAN_V = '2026-12-08.43';
 
 const AI_MODELS = { sonnet: { id: 'claude-sonnet-5-5', name: 'Sonnet – מהיר וחסכוני', price: [2, 10, 2.5, 0.2] }, opus: { id: 'claude-opus-5-5', name: 'Opus – מדויק יותר, כפול במחיר', price: [4, 20, 5, 0.4] } };
 const CHUNK_WORDS = 1300, CONC = 3;
