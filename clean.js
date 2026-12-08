@@ -107,10 +107,19 @@ function htmlToLines(html) {
   d.querySelectorAll('p,div,li,h1,h2,h3,h4,tr').forEach(e => e.append('\n'));
   return (d.body?.textContent || '').split('\n').map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
 }
+function decodeBytes(u8, cs) {                                    // UTF-8 / UTF-16 / עברית ישנה (Windows-1255)
+  if (u8[0] === 0xFF && u8[1] === 0xFE) return new TextDecoder('utf-16le').decode(u8);
+  if (u8[0] === 0xFE && u8[1] === 0xFF) return new TextDecoder('utf-16be').decode(u8);
+  if (cs && !/utf-?8/i.test(cs)) { try { return new TextDecoder(cs).decode(u8); } catch {} }
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); } catch {}
+  return new TextDecoder('windows-1255').decode(u8);
+}
+const binStr = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return s; };
+const strBytes = s => Uint8Array.from(s, c => c.charCodeAt(0) & 255);
 function decodeQP(s, cs) {
   s = s.replace(/=\r?\n/g, '');
   const bytes = []; for (let i = 0; i < s.length; i++) { if (s[i] === '=' && /^[0-9A-F]{2}$/i.test(s.substr(i + 1, 2))) { bytes.push(parseInt(s.substr(i + 1, 2), 16)); i += 2; } else bytes.push(s.charCodeAt(i) & 255); }
-  try { return new TextDecoder(cs || 'utf-8').decode(new Uint8Array(bytes)); } catch { return new TextDecoder().decode(new Uint8Array(bytes)); }
+  return decodeBytes(new Uint8Array(bytes), cs);
 }
 function htmlFromMht(mht) {
   const bm = mht.match(/boundary="?([^"\r\n;]+)"?/i);
@@ -119,16 +128,16 @@ function htmlFromMht(mht) {
     const i = part.search(/\r?\n\r?\n/); if (i < 0) continue;
     const head = part.slice(0, i), body = part.slice(i).replace(/^\s+/, '');
     if (!/content-type:\s*text\/html/i.test(head) && parts.length > 1) continue;
-    const cs = (head.match(/charset="?([\w-]+)/i) || [])[1];
+    const cs = (head.match(/charset="?([\w-]+)/i) || body.match(/charset="?([\w-]+)/i) || [])[1];
     if (/transfer-encoding:\s*quoted-printable/i.test(head)) return decodeQP(body, cs);
-    if (/transfer-encoding:\s*base64/i.test(head)) { const bin = atob(body.replace(/\s+/g, '')); return new TextDecoder(cs || 'utf-8').decode(Uint8Array.from(bin, c => c.charCodeAt(0))); }
-    return body;
+    if (/transfer-encoding:\s*base64/i.test(head)) return decodeBytes(strBytes(atob(body.replace(/\s+/g, ''))), cs);
+    return decodeBytes(strBytes(body), cs);
   }
   return '';
 }
 async function rawFromFile(f) {
   const buf = await f.arrayBuffer();
-  if (/\.txt$/i.test(f.name)) return new TextDecoder().decode(buf);
+  if (!/\.docx$/i.test(f.name)) return decodeBytes(new Uint8Array(buf));
   let txt = '';
   try { const r = await mammoth.convertToHtml({ arrayBuffer: buf }); txt = htmlToLines(r.value); } catch {}
   if (txt.replace(/\s/g, '').length > 50) return txt;
@@ -136,7 +145,7 @@ async function rawFromFile(f) {
   const z = await JSZip.loadAsync(buf);
   const name = Object.keys(z.files).find(n => /\.mht(ml)?$/i.test(n));
   if (!name) return txt;
-  return htmlToLines(htmlFromMht(await z.file(name).async('string')));
+  return htmlToLines(htmlFromMht(binStr(await z.file(name).async('uint8array'))));
 }
 const words = s => s.split(/\s+/).filter(Boolean);
 function chunkRaw(text) {
@@ -155,6 +164,8 @@ function chunkRaw(text) {
   if (cur.length) out.push(cur.join('\n'));
   return out;
 }
+
+const badText = s => { const n = (s.match(/\uFFFD/g) || []).length; return n > 20 && n > s.length * 0.01; };
 
 /* ---------- שיעור חדש מתמלול ---------- */
 function startRawProject(title, raw, model) {
@@ -206,6 +217,7 @@ async function runCleaning(id) {
   try {
     const terms = (await Terms.load()).terms, system = buildSystem(terms);
     const p0 = await peek(id); if (!p0?.cl) return;
+    if (badText(p0.raw || '')) { await mutate(id, p => { p.cl.status = 'err'; p.cl.msg = 'הטקסט של התמלול משובש בקידוד – צריך להעלות את הקובץ מחדש'; }); return; }
     const queue = p0.cl.chunks.map((c, i) => i).filter(i => !p0.cl.chunks[i].done);
     Clean.prog[id] = {}; let next = 0;
     const worker = async () => { while (!fatal && next < queue.length) { const i = queue[next++]; try { await doChunk(id, i, system); } catch (e) { if (e instanceof Fatal) fatal = e; else await mutate(id, p => { p.cl.chunks[i].err = e.message; }); } } };
@@ -484,6 +496,7 @@ async function createFromRaw(w, title) {
   const f = $('#nf', w).files[0]; let raw = $('#nx', w).value;
   if (f) raw = await rawFromFile(f);
   if (!raw || raw.replace(/\s/g, '').length < 30) throw new Error('empty');
+  if (badText(raw)) throw new Error('encoding');
   const p = startRawProject(title, raw, $('#nmodel', w).value);
   await DB.put(p); requestPersist(); closeDlg(); await openProject(p.id);
   if (!Sync.key) { toast('כדי לנקות צריך לחבר סנכרון'); syncDialog(); return; }

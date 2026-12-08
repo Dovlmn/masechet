@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-08.41';
+const BUILD = '2026-12-08.42';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -340,7 +340,7 @@ async function blocksFromDocx(file) {
 function newDialog() {
   const w = dlg(`<h2>שיעור חדש</h2>
     <label for="nt">שם השיעור</label><input type="text" id="nt" placeholder="למשל: פרשת נח – שיעור ג">
-    <label>קובץ Word</label><input type="file" id="nf" accept=".docx,.txt">
+    <label>קובץ Word או טקסט</label><input type="file" id="nf" accept=".docx,.txt,.text,.srt,.vtt">
     <div class="or">או הדבקת טקסט (כל שורה – פסקה)</div>
     <textarea id="nx" placeholder="הדבק כאן את הטקסט"></textarea>
     ${rawDialogPart()}
@@ -352,7 +352,7 @@ function newDialog() {
     if ($('#nraw', w).checked) {
       $('#ngo', w).disabled = true; $('#nerr', w).textContent = '';
       try { await createFromRaw(w, $('#nt', w).value.trim()); }
-      catch (e) { $('#ngo', w).disabled = false; $('#nerr', w).textContent = e.message === 'empty' ? 'צריך לבחור קובץ או להדביק תמלול' : 'לא הצלחתי לקרוא את הקובץ'; }
+      catch (e) { $('#ngo', w).disabled = false; $('#nerr', w).textContent = e.message === 'empty' ? 'צריך לבחור קובץ או להדביק תמלול' : e.message === 'encoding' ? 'האותיות בקובץ יצאו משובשות (בעיית קידוד). נסה להעלות אותו כ־Word, או לשמור אותו מחדש כ־UTF-8' : 'לא הצלחתי לקרוא את הקובץ'; }
       return;
     }
     const f = $('#nf', w).files[0], txt = $('#nx', w).value;
