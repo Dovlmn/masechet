@@ -6,7 +6,7 @@ function cors(req) {
   const o = req.headers.get('Origin') || '';
   return {
     'Access-Control-Allow-Origin': ORIGINS.includes(o) ? o : ORIGINS[0],
-    'Access-Control-Allow-Methods': 'GET,PUT,DELETE,OPTIONS',
+    'Access-Control-Allow-Methods': 'GET,PUT,POST,DELETE,OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type,X-Key',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin',
@@ -38,6 +38,21 @@ export default {
 
     const url = new URL(req.url);
     const parts = url.pathname.split('/').filter(Boolean);
+
+    // ניקוי תמלול: מעביר את הבקשה ל־Claude עם המפתח השמור כסוד (ANTHROPIC_API_KEY)
+    if (req.method === 'POST' && parts[0] === 'ai') {
+      if (!env.ANTHROPIC_API_KEY) return json(req, { error: 'no_api_key' }, 503);
+      let b; try { b = await req.json(); } catch { return json(req, { error: 'bad json' }, 400); }
+      const ALLOWED = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'];
+      if (!ALLOWED.includes(b.model)) return json(req, { error: 'model' }, 400);
+      const body = { model: b.model, max_tokens: Math.min(+b.max_tokens || 8000, 32000), system: b.system, messages: b.messages, stream: !!b.stream };
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      return new Response(r.body, { status: r.status, headers: { 'Content-Type': r.headers.get('Content-Type') || 'application/json', 'Cache-Control': 'no-store', ...cors(req) } });
+    }
 
     if (req.method === 'GET' && parts[0] === 'list') {
       const r = await db.prepare('SELECT id, updated, deleted, title FROM projects').all();

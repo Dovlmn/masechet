@@ -1,5 +1,5 @@
-const CACHE = 'masechet-v7';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
+const CACHE = 'masechet-v8';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'clean.js', 'terms-seed.js', 'manifest.webmanifest', 'vendor/jszip.min.js',
   'vendor/mammoth.browser.min.js', 'vendor/docx.iife.js',
   'fonts/frank-400.woff2', 'fonts/frank-500.woff2', 'fonts/frank-700.woff2', 'fonts/heebo-400.woff2', 'fonts/heebo-500.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png', 'icons/emblem.png', 'icons/favicon.png',
@@ -7,7 +7,7 @@ const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest'
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
 // קוד האפליקציה: תמיד מהשרת (עוקף את מטמון ה-CDN), ובלי רשת – מהמטמון. ספריות וגופנים: מהמטמון.
-const LIVE = /\/(index\.html|app\.js|style\.css|manifest\.webmanifest|ipad\.js|ipad\.css|_shared\.js)?$/;
+const LIVE = /\/(index\.html|app\.js|clean\.js|terms-seed\.js|style\.css|manifest\.webmanifest|ipad\.js|ipad\.css|_shared\.js)?$/;
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;

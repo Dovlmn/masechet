@@ -341,3 +341,69 @@ body.hlsel .para.picked .txt{background:none}
 .hm-link{display:inline-flex;align-items:center;gap:6px;color:var(--ink2);font-size:14px;cursor:pointer;text-decoration:none}
 .hm-link:hover{color:var(--emb-green);text-decoration:underline}
 .hm-bottom p{margin:4px 0 0;line-height:1.7}
+
+/* ---------- ניקוי תמלול: פס מצב, כרטיסים, תמלול גולמי, בנק מונחים ---------- */
+:root{--kt:#bfeef0;--kc:#f8d4c8;--ko:#e3dcf3;--ktd:#1f8f96;--kcd:#c2593b;--kod:#7a62b5}
+@media (prefers-color-scheme:dark){:root{--kt:#1d4c50;--kc:#5a2f24;--ko:#3b3155;--ktd:#64cdd3;--kcd:#ec9173;--kod:#b6a2ea}}
+::highlight(ct){background-color:var(--kt)}
+::highlight(cc){background-color:var(--kc);text-decoration:underline wavy var(--kcd)}
+::highlight(co){text-decoration:underline dotted var(--kod);text-decoration-thickness:2px;text-underline-offset:4px}
+.para.q .txt,.frag.q .txt{background:var(--hl);border-inline-start:3px solid #d8b64e;padding:4px 12px;border-radius:4px;font-size:.95em}
+.clbar{background:var(--sheet);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:0 0 22px;display:flex;flex-direction:column;gap:8px;font-family:var(--sans,inherit)}
+.clrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px}
+.clrow>span{color:var(--ink2)}
+.clrow .btn{margin-inline-start:auto}
+.clrow .ib{margin-inline-start:auto}
+.clprog{height:4px;background:var(--line);border-radius:3px;overflow:hidden}
+.clprog i{display:block;height:100%;background:var(--accent);transition:width .4s}
+.spin{width:14px;height:14px;border:2px solid var(--line2);border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.kinds{display:flex;gap:6px;flex-wrap:wrap}
+.kd{font-size:12px;padding:2px 8px;border-radius:20px;white-space:nowrap}
+.kd.kt{background:var(--kt)}.kd.kc{background:var(--kc)}.kd.ko{background:var(--ko)}
+.cdots{position:absolute;top:6px;inset-inline-end:calc(var(--mg) + 2px);display:flex;flex-direction:column;gap:4px;z-index:2}
+body.tab .cdots{inset-inline-end:calc(190px + 8px)}
+@media (max-width:640px){.cdots{inset-inline-end:-6px}}
+.cdot{width:10px;height:10px;border-radius:50%;border:0;padding:0;cursor:pointer;box-shadow:0 0 0 2px var(--paper)}
+.cdot.kt{background:var(--ktd)}.cdot.kc{background:var(--kcd)}.cdot.ko{background:var(--kod)}
+.cdot:hover{transform:scale(1.4)}
+.card{background:var(--sheet);border:1px solid var(--line2);border-radius:14px;width:min(400px,94vw);padding:14px 16px 10px;box-shadow:0 12px 34px rgba(0,0,0,.16);display:flex;flex-direction:column;gap:9px}
+.card .ch{display:flex;align-items:center;justify-content:space-between}
+.card .cnt{font-size:12px;color:var(--mute)}
+.card .cq{font-family:var(--serif);font-size:18px;line-height:1.5}
+.card .cn{font-size:14px;line-height:1.55;color:var(--ink)}
+.card .cn.om{font-family:var(--serif);font-size:16px;background:var(--paper);border-radius:8px;padding:8px 10px;max-height:220px;overflow:auto;white-space:pre-wrap}
+.card .cn.sm{font-size:12px;color:var(--mute)}
+.card .cb{display:flex;gap:6px;flex-wrap:wrap}
+.card .cb .btn{padding:6px 11px;font-size:14px}
+.card .cmod{display:flex;gap:6px}
+.card .cmod input{flex:1;border:1px solid var(--line2);border-radius:8px;padding:7px 10px;background:var(--paper);font-family:var(--serif);font-size:16px}
+.card .cnav{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:6px}
+.card .lnk,.lnk{color:var(--accent);font-size:13px;background:none;border:0;cursor:pointer}
+.ib.flip svg{transform:scaleX(-1)}
+#pop.sheet .card{width:100%;border-radius:16px 16px 0 0}
+.dlg.rawdlg{width:min(820px,100%);display:flex;flex-direction:column;max-height:88vh}
+.rawhd{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.rawhd h2{margin:0}
+.rawhd .rawn{color:var(--mute);font-size:13px}
+.rawhd .sp{flex:1}
+.rawtxt{overflow:auto;font-family:var(--serif);font-size:17px;line-height:1.85;color:var(--ink2);padding:4px 2px}
+.rawtxt mark{background:var(--hl);color:var(--ink);border-radius:3px}
+.rawtxt .hh{background:var(--kt);font-weight:inherit}
+.tmhelp{font-size:13px;color:var(--ink2);margin:4px 0 10px;line-height:1.5}
+.tmadd{display:flex;gap:6px;align-items:center;margin-bottom:10px}
+.tmadd input,.tmbar input{flex:1;min-width:0;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;background:var(--paper)}
+.tmbar{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.seg.sm button{padding:4px 9px;font-size:13px}
+.tmlist{overflow:auto;border-top:1px solid var(--line)}
+.tm{display:flex;gap:8px;align-items:center;padding:7px 2px;border-bottom:1px solid var(--line);font-size:15px}
+.tm .tw{color:var(--ink2);text-decoration:line-through;text-decoration-color:var(--line2)}
+.tm .ar{color:var(--mute)}
+.tm .tr{font-weight:500;flex:1}
+.tm .tsrc{font-size:11px;color:var(--mute)}
+.tm.ss .tsrc{color:var(--ktd)}.tm.sr .tr{color:var(--mute);text-decoration:line-through}
+.btn.sm{padding:3px 9px;font-size:13px}
+.dlg .ck{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink);margin-top:16px;cursor:pointer}
+.dlg select{width:100%;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;background:var(--paper)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.card [hidden]{display:none!important}

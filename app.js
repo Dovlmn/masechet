@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-08.30';
+const BUILD = '2026-12-08.40';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -101,7 +101,8 @@ const Sync = {
   },
   async fetchOne(id) {
     const r = await this.req('GET', `/p/${encodeURIComponent(id)}`); if (!r.ok) return;
-    const p = await r.json(); if (!p) return;
+    let p = await r.json(); if (!p) return;
+    if (id === '__terms' && typeof Terms !== 'undefined') p = await Terms.mergeRemote(p);
     await DB.putRaw(p);
     if (P && P.id === id && !saveTimer) { P = p; P.order ||= {}; P.recent ||= []; render(); const t = $('#pt'); if (t && document.activeElement !== t) t.textContent = P.title; }
     return p;
@@ -339,13 +340,21 @@ async function blocksFromDocx(file) {
 function newDialog() {
   const w = dlg(`<h2>שיעור חדש</h2>
     <label for="nt">שם השיעור</label><input type="text" id="nt" placeholder="למשל: פרשת נח – שיעור ג">
-    <label>קובץ Word</label><input type="file" id="nf" accept=".docx">
+    <label>קובץ Word</label><input type="file" id="nf" accept=".docx,.txt">
     <div class="or">או הדבקת טקסט (כל שורה – פסקה)</div>
     <textarea id="nx" placeholder="הדבק כאן את הטקסט"></textarea>
+    ${rawDialogPart()}
     <div class="row"><button class="btn pri" id="ngo">יצירה</button><button class="btn" id="nc">ביטול</button><span id="nerr" style="color:var(--danger);font-size:13px"></span></div>`);
   $('#nc', w).onclick = closeDlg;
-  $('#nf', w).onchange = () => { const f = $('#nf', w).files[0]; if (f && !$('#nt', w).value) $('#nt', w).value = f.name.replace(/\.docx$/i, ''); };
+  $('#nf', w).onchange = () => { const f = $('#nf', w).files[0]; if (f && !$('#nt', w).value) $('#nt', w).value = f.name.replace(/\.(docx|txt)$/i, ''); };
+  $('#nraw', w).onchange = e => { $('#nrawopt', w).hidden = !e.target.checked; };
   $('#ngo', w).onclick = async () => {
+    if ($('#nraw', w).checked) {
+      $('#ngo', w).disabled = true; $('#nerr', w).textContent = '';
+      try { await createFromRaw(w, $('#nt', w).value.trim()); }
+      catch (e) { $('#ngo', w).disabled = false; $('#nerr', w).textContent = e.message === 'empty' ? 'צריך לבחור קובץ או להדביק תמלול' : 'לא הצלחתי לקרוא את הקובץ'; }
+      return;
+    }
     const f = $('#nf', w).files[0], txt = $('#nx', w).value;
     let blocks = [];
     try { blocks = f ? await blocksFromDocx(f) : blocksFromText(txt); }
@@ -400,7 +409,7 @@ function ago(t) {
 }
 async function home() {
   P = null; history.replaceState(null, '', location.pathname);
-  const list = (await DB.all()).sort((a, b) => b.updated - a.updated);
+  const list = (await DB.all()).filter(p => !String(p.id).startsWith('__')).sort((a, b) => b.updated - a.updated);
   let persisted = false; try { persisted = await navigator.storage?.persisted?.(); } catch {}
   const lb = +localStorage.getItem('masechet.lastBackup') || 0;
   $('#app').innerHTML = `<div class="hm">
@@ -425,6 +434,7 @@ async function home() {
     <footer class="hm-bottom">
       <div class="hm-tools">
         <button class="hm-link" id="hs2"><span class="syncst ${Sync.key ? Sync.state : 'off'}"></span>${Sync.key ? 'סנכרון: ' + (SYNC_LABEL[Sync.state] || '') : 'חיבור סנכרון בין המכשירים'}</button>
+        <button class="hm-link" id="htm">בנק מונחים</button>
         <button class="hm-link" id="hb">גיבוי של הכול</button>
         <label class="hm-link">שחזור מגיבוי<input type="file" id="hr" accept=".json,application/json" hidden></label>
         <a class="hm-link" href="ipad/">גרסת האייפד</a>
@@ -435,7 +445,7 @@ async function home() {
   </div>`;
   $('#hn').onclick = newDialog;
   $('#hs').onclick = syncDialog; $('#hs2').onclick = syncDialog;
-  $('#hb').onclick = backupAll;
+  $('#hb').onclick = backupAll; $('#htm').onclick = termsDialog;
   $('#hr').onchange = e => e.target.files[0] && restore(e.target.files[0]);
   $$('.hm-card').forEach(r => { r.onclick = e => { if (!e.target.closest('[data-more]')) openProject(r.dataset.id); }; r.onkeydown = e => { if (e.key === 'Enter') openProject(r.dataset.id); }; });
   $$('[data-more]').forEach(b => b.onclick = e => {
@@ -454,6 +464,7 @@ async function home() {
 async function openProject(id) {
   P = await DB.get(id); if (!P) return home();
   P.order ||= {}; P.recent ||= [];
+  if (P.cl) P.cards ||= [];
   view = { mode: 'read', topic: null };
   history.replaceState(null, '', '#' + id);
   $('#app').innerHTML = `<div class="proj">
@@ -478,9 +489,10 @@ async function openProject(id) {
   $('#vr').onclick = () => go('read');
   $('#vt').onclick = () => { const t = view.topic && topic(view.topic) ? view.topic : (tops()[0]?.id); if (t) go('topic', t); else toast('עדיין אין נושאים'); };
   $('#px').onclick = () => {
-    const pop = openPop($('#px'), `<div class="menu"><button data-a="sk">Word – לפי השלד</button><button data-a="fl">Word – טקסט רציף עם נושאים</button><button data-a="bk">גיבוי השיעור (קובץ)</button></div>`);
+    const pop = openPop($('#px'), `<div class="menu"><button data-a="sk">Word – לפי השלד</button><button data-a="fl">Word – טקסט רציף עם נושאים</button><button data-a="bk">גיבוי השיעור (קובץ)</button><hr><button data-a="tm">בנק מונחים</button>${P.cl ? '<button data-a="raw">התמלול הגולמי</button><button data-a="rawdl">הורדת התמלול הגולמי</button>' : ''}</div>`);
     pop.onclick = e => { const a = e.target.closest('button')?.dataset.a; closePop();
-      if (a === 'sk') exportSkeleton(); if (a === 'fl') exportFlow();
+      if (a === 'sk') exportSkeleton(); if (a === 'fl') exportFlow(); if (a === 'tm') termsDialog(); if (a === 'raw') rawView(null);
+      if (a === 'rawdl') download(new Blob([P.raw || ''], { type: 'text/plain;charset=utf-8' }), `${P.title} – תמלול גולמי.txt`);
       if (a === 'bk') { download(new Blob([JSON.stringify({ app: 'masechet', v: APP_VERSION, projects: [P] })], { type: 'application/json' }), `${P.title}-גיבוי-${stamp()}.json`); localStorage.setItem('masechet.lastBackup', Date.now()); } };
   };
   render();
@@ -508,6 +520,7 @@ function render() {
   else if (view.topic === 'un') renderList('un');
   else if (view.topic === 'trash') renderList('trash');
   else renderTopic(view.topic);
+  if (view.mode !== 'read') decorateCards();
   $('#main').scrollTop = st;
 }
 
@@ -688,7 +701,7 @@ function marginRead(p, n) {
 function renderRead() {
   const nums = numbers();
   const nar = NARROW(), tab = TAB(); deviceClass();
-  $('#col').innerHTML = live().map(p => `<div class="para ${p.t === 'h' ? 'h l' + p.lvl : ''} ${p.t === 'p' && !p.a.length ? 'un' : ''}" data-id="${p.id}">
+  $('#col').innerHTML = live().map(p => `<div class="para ${p.t === 'h' ? 'h l' + p.lvl : ''} ${p.t === 'p' && !p.a.length ? 'un' : ''} ${p.q ? 'q' : ''}" data-id="${p.id}">
     <div class="txt" contenteditable="false" dir="rtl">${p.html}</div>${tab ? `<div class="tmg">${p.t === 'p' ? tabLabels(p, false) : ''}</div>` : nar ? (p.t === 'p' ? `<div class="mtags">${esc(p.a.map(tname).join(' · '))}</div>` : '') : marginRead(p, nums[p.id])}</div>`).join('')
     || '<div class="empty">אין פסקאות.</div>';
   bindParas($('#col'), true);
@@ -818,6 +831,7 @@ function renderRead() {
   });
   const keep = activePid && $(`.para[data-id="${activePid}"]:not(.h)`);
   setActive(keep ? activePid : (live().find(p => p.t === 'p' && !p.a.length) || live().find(p => p.t === 'p'))?.id, true);
+  clBar(); decorateCards();
 }
 
 function startEdit(el, x, y) {
@@ -1013,6 +1027,8 @@ function splitAtOffset(pid, off) {                               // second part 
   if (!plain(h1).trim() || !plain(h2).trim()) return null;
   p.html = h1;
   const np = { id: uid(), t: 'p', lvl: 0, html: h2, del: false, a: [...p.a], o: p.o };
+  if (p.ck != null) np.ck = p.ck; if (p.q) np.q = true;
+  cardsOnSplit(pid, np.id, off + (d2.textContent.length - plain(h2).replace(/\n/g, '').length));
   P.paras.splice(P.paras.indexOf(p) + 1, 0, np);
   for (const tid of p.a) { const o = P.order[tid]; if (o) { const i = o.indexOf(pid); if (i >= 0) o.splice(i + 1, 0, np.id); } }
   return np.id;
@@ -1051,6 +1067,7 @@ function mergeUp(pid) {
   if (prev.t !== cur.t) return false;
   const snap = clone(P);
   const mark = '<span id="cm"></span>';
+  { const t = document.createElement('div'); t.innerHTML = prev.html; cardsOnMerge(cur.id, prev.id, t.textContent.length + (plain(prev.html).endsWith(' ') || !plain(prev.html) ? 0 : 1)); }
   const joined = prev.html + (plain(prev.html).endsWith(' ') || !plain(prev.html) ? '' : ' ') + mark + cur.html;
   prev.html = clean(joined.replace(mark, '⁣'));
   for (const a of cur.a) if (!prev.a.includes(a)) {
@@ -1080,6 +1097,7 @@ function paraMenu(btn, pid) {
     ${view.mode === 'read' ? '<button data-a="ed">עריכת הטקסט</button>' : ''}
     ${p.t === 'p' ? '<button data-a="h">הפיכה לכותרת</button>' : '<button data-a="p">הפיכה לפסקה</button>'}
     ${changed ? '<button data-a="orig">הצגת הנוסח המקורי</button>' : ''}
+    ${p.ck != null && P.cl ? '<button data-a="raw">בתמלול הגולמי</button>' : ''}
     <button data-a="del" class="dz">מחיקת ${p.t === 'h' ? 'הכותרת' : 'הפסקה'}</button></div>`);
   pop.onclick = e => {
     const a = e.target.closest('button')?.dataset.a; if (!a) return;
@@ -1089,6 +1107,7 @@ function paraMenu(btn, pid) {
       return;
     }
     closePop();
+    if (a === 'raw') rawView(pid);
     if (a === 'ed') { const t = $(`.para[data-id="${pid}"] .txt`); if (t) startEdit(t); }
     if (a === 'h') withUndo('הפסקה הפכה לכותרת', () => { p.t = 'h'; p.lvl = 2; });
     if (a === 'p') withUndo('הכותרת הפכה לפסקה', () => { p.t = 'p'; p.lvl = 0; });
@@ -1351,7 +1370,7 @@ function bindTablet() {
 /* ---------- topic view ---------- */
 function fragHTML(p, n, group, opts = {}) {
   const others = p.a.filter(a => a !== group);
-  return `<div class="frag" data-id="${p.id}" data-topic="${group}">
+  return `<div class="frag ${p.q ? 'q' : ''}" data-id="${p.id}" data-topic="${group}">
     <div class="txt" contenteditable="true" dir="rtl">${p.html}</div>
     <div class="mg"><div class="num"><span>${n}</span>
       ${opts.nodrag ? '' : `<span class="ib grip" aria-label="גרירה">${ic('grip')}</span>`}
@@ -1509,7 +1528,7 @@ function exportSkeleton() {
   out.push(new D.Paragraph({ style: 'Title', bidirectional: true, children: [new D.TextRun({ text: P.title, rightToLeft: true })] }));
   const frag = (p, tid) => {
     const others = p.a.filter(a => a !== tid).map(tname);
-    out.push(C.para(runsFromHtml(p.html), `פסקה ${nums[p.id]}` + (others.length ? ` · מופיע גם ב: ${others.join(', ')}` : '')));
+    out.push(C.para(runsFromHtml(p.html, p.q ? { highlight: 'yellow' } : {}), `פסקה ${nums[p.id]}` + (others.length ? ` · מופיע גם ב: ${others.join(', ')}` : '') + (cardNotes(p) ? '\n' + cardNotes(p) : ''), p.q ? { indent: { start: 720 } } : {}));
   };
   const idea = t => t.idea && out.push(new D.Paragraph({ bidirectional: true, spacing: { after: 220 }, children: [new D.TextRun({ text: t.idea, rightToLeft: true, italics: true, italicsComplexScript: true, color: '555555' })] }));
   for (const t of tops()) {
@@ -1533,7 +1552,7 @@ function exportFlow() {
   const HL = [D.HeadingLevel.HEADING_1, D.HeadingLevel.HEADING_2, D.HeadingLevel.HEADING_3];
   for (const p of live()) {
     if (p.t === 'h') out.push(new D.Paragraph({ heading: HL[Math.max(0, Math.min(2, (p.lvl || 1) - 1))], bidirectional: true, children: runsFromHtml(p.html) }));
-    else out.push(C.para(runsFromHtml(p.html), p.a.length ? 'נושאים: ' + p.a.map(tname).join(', ') : null));
+    else out.push(C.para(runsFromHtml(p.html, p.q ? { highlight: 'yellow' } : {}), [p.a.length ? 'נושאים: ' + p.a.map(tname).join(', ') : '', cardNotes(p)].filter(Boolean).join('\n') || null, p.q ? { indent: { start: 720 } } : {}));
   }
   exportDoc(out, C.comments, 'טקסט עם נושאים');
 }
@@ -1545,6 +1564,7 @@ function exportFlow() {
   const id = location.hash.slice(1);
   if (id && await DB.get(id)) openProject(id); else home();
   if (Sync.key) Sync.schedule(200);
+  setTimeout(resumeCleaning, 1500);
   checkUpdate(); setInterval(checkUpdate, 90000); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 })();
 async function checkUpdate() {

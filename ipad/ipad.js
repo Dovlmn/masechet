@@ -53,7 +53,7 @@ const $flow = () => $('#flow');
 /* ---------- HOME ---------- */
 async function home() {
   P = null; chunk = null; history.replaceState(null, '', location.pathname);
-  const list = (await DB.all()).sort((a, b) => b.updated - a.updated);
+  const list = (await DB.all()).filter(p => !String(p.id).startsWith('__')).sort((a, b) => b.updated - a.updated);
   $('#app').innerHTML = `<div class="home">
     <h1 class="brand">מסכת <span>לאייפד</span></h1>
     <p class="sub">קריאה חופשית · "סיימתי קטע" · מפת כותרות</p>
