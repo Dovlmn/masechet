@@ -180,7 +180,7 @@ async function callAI({ model, system, user, onDelta }) {
   if (!Sync.key) throw new Fatal('כדי לנקות צריך קודם לחבר סנכרון (אותה סיסמה משמשת גם לניקוי)');
   const r = await fetch(SYNC_URL + '/ai', { method: 'POST', cache: 'no-store', headers: { 'X-Key': Sync.key, 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, max_tokens: 24000, stream: true, system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: user }] }) });
-  if (r.status === 401) throw new Fatal('סיסמת הסנכרון שגויה');
+  if (r.status === 401) { const t = await r.text().catch(() => ''); throw new Fatal(/x-api-key|authentication_error/.test(t) ? 'מפתח Claude ששמור בשירות הסנכרון לא תקין' : 'סיסמת הסנכרון שגויה'); }
   if (r.status === 503) { const j = await r.json().catch(() => ({})); if (j.error === 'no_api_key') throw new Fatal('עדיין לא הוגדר מפתח Claude בשירות הסנכרון'); }
   if (!r.ok) { const t = await r.text().catch(() => ''); const e = new Error(`שגיאה ${r.status}`); if (r.status === 400 || r.status === 403) e.fatal = t.slice(0, 300); throw e; }
   const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', text = '', usage = {}, stop = null;

@@ -48,7 +48,7 @@ export default {
       const body = { model: b.model, max_tokens: Math.min(+b.max_tokens || 8000, 32000), system: b.system, messages: b.messages, stream: !!b.stream };
       const r = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
-        headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        headers: { 'x-api-key': String(env.ANTHROPIC_API_KEY).replace(/[\s"']/g, ''), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': r.headers.get('Content-Type') || 'application/json', 'Cache-Control': 'no-store', ...cors(req) } });
