@@ -1,4 +1,4 @@
-const CACHE = 'masechet-v5';
+const CACHE = 'masechet-v6';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'vendor/mammoth.browser.min.js', 'vendor/docx.iife.js',
   'fonts/frank-400.woff2', 'fonts/frank-500.woff2', 'fonts/frank-700.woff2', 'fonts/heebo-400.woff2', 'fonts/heebo-500.woff2',
