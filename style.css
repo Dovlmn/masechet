@@ -536,3 +536,5 @@ li.pre .nm{font-weight:400!important;font-style:italic;color:var(--mute)}
 
 .main.bg-sepia .ed,.main.bg-sepia2 .ed{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .main.bg-sepia,.main.bg-sepia2{--mute:#7D6A4E}
+
+.ed p.q{padding-left:0!important;margin-left:0!important;border-left:0!important}
