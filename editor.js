@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-10.47';
+const EDITOR_V = '2026-12-10.48';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -116,7 +116,8 @@ function render() {
 
 /* ---------- העורך ---------- */
 let edT = null, acState = null, edSig = '';
-const edPref = { fs: innerWidth <= 640 ? 19 : 23, just: true, ...LS.get('edPref', {}) };      // גודל טקסט ויישור – נשמרים במכשיר
+const edPref = { fs: innerWidth <= 640 ? 19 : 23, just: true, ...LS.get('edPref', {}) };
+edPref.src = { font: '', size: 90, indent: 1, box: true, italic: false, ...(edPref.src || {}) };   // סגנון מקור      // גודל טקסט ויישור – נשמרים במכשיר
 const FONTS = [
   ['Frank', 'פרנק רוהל'], ['David Libre', 'דוד'], ['Noto Serif Hebrew', 'נוטו סריף'], ['Bona Nova', 'בונה נובה'],
   ['Assistant', 'אסיסטנט'], ['Heebo', 'היבו'], ['Rubik', 'רוביק'], ['Miriam Libre', 'מרים'], ['Alef', 'אלף'],
@@ -126,7 +127,36 @@ function applyPref() {
   const f = FONTS.find(x => x[0] === edPref.font) || FONTS[0];
   c.style.setProperty('--edfs', edPref.fs + 'px'); c.style.setProperty('--edff', `"${f[0]}", var(--serif)`);
   c.classList.toggle('just', !!edPref.just);
+  const s = edPref.src, sf = FONTS.find(x => x[0] === s.font);
+  c.style.setProperty('--qff', sf ? `"${sf[0]}", var(--serif)` : 'inherit');
+  c.style.setProperty('--qfs', s.size / 100);
+  c.style.setProperty('--qind', [0, 28, 64][s.indent] + 'px');
+  c.classList.toggle('qbox', !!s.box); c.classList.toggle('qit', !!s.italic);
   const n = $('#fontnm'); if (n) { n.textContent = f[1]; n.style.fontFamily = `"${f[0]}"`; }
+}
+function srcMenu(btn) {
+  const s = edPref.src;
+  const draw = () => `<div class="menu srcmenu"><div class="srch">סגנון מקור</div>
+    <label>גופן<select id="qsf"><option value="">כמו הטקסט</option>${FONTS.map(([f, n]) => `<option value="${f}"${s.font === f ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label>גודל<span class="qrow"><button data-d="-5">−</button><b>${s.size}%</b><button data-d="5">+</button></span></label>
+    <label>הזחה<span class="qrow">${['בלי', 'קטנה', 'גדולה'].map((n, i) => `<button data-ind="${i}" class="${s.indent === i ? 'on' : ''}">${n}</button>`).join('')}</span></label>
+    <label class="chk"><input type="checkbox" id="qsb"${s.box ? ' checked' : ''}> רקע וקו בצד</label>
+    <label class="chk"><input type="checkbox" id="qsi"${s.italic ? ' checked' : ''}> נטוי</label>
+    <p class="srcnote">חל על כל פסקאות המקור, גם בייצוא ל־Word (גופן, גודל, הזחה ונטוי).</p></div>`;
+  const pop = openPop(btn, draw());
+  const set = () => { LS.set('edPref', edPref); applyPref(); positionGut(); };
+  const bind = () => {
+    $('#qsf', pop).onchange = e => { s.font = e.target.value; set(); };
+    $('#qsb', pop).onchange = e => { s.box = e.target.checked; set(); };
+    $('#qsi', pop).onchange = e => { s.italic = e.target.checked; set(); };
+  };
+  pop.onclick = e => {
+    const d = e.target.closest('[data-d]'), i = e.target.closest('[data-ind]');
+    if (d) { s.size = Math.max(60, Math.min(130, s.size + +d.dataset.d)); }
+    else if (i) { s.indent = +i.dataset.ind; } else return;
+    e.preventDefault(); set(); pop.innerHTML = draw(); bind();
+  };
+  bind();
 }
 function fontMenu(btn) {
   const cur = edPref.font || FONTS[0][0];
@@ -145,7 +175,8 @@ function renderEditor() {
   col.innerHTML = `<div class="edbar" id="edbar">
       <button data-h="1" title="נושא (# בתחילת שורה)"><b>#</b> נושא</button>
       <button data-h="2" title="חוליה (## בתחילת שורה)"><b>##</b> חוליה</button>
-      <button data-q title="ציטוט / מקור">ציטוט</button>
+      <button data-q title="סימון הפסקה כמקור (ציטוט)">מקור</button>
+      <button data-qs class="ico" data-pop title="הגדרת סגנון מקור" aria-label="הגדרת סגנון מקור">⚙</button>
       <span class="sp"></span><span class="edwc" id="edwc"></span>
       <button data-font class="ico fontbtn" data-pop title="גופן" aria-label="גופן"><span id="fontnm"></span> ▾</button>
       <button data-just class="ico${edPref.just ? ' on' : ''}" title="יישור לשני הצדדים" aria-label="יישור לשני הצדדים"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h16M4 18h16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
@@ -166,6 +197,7 @@ function renderEditor() {
   $('#edbar').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.font != null) { fontMenu(b); return; }
+    if (b.dataset.qs != null) { srcMenu(b); return; }
     if (b.dataset.just != null) { edPref.just = !edPref.just; LS.set('edPref', edPref); applyPref(); b.classList.toggle('on', edPref.just); return; }
     if (b.dataset.fs) { edPref.fs = Math.max(16, Math.min(34, edPref.fs + 2 * b.dataset.fs)); LS.set('edPref', edPref); applyPref(); positionGut(); return; }
     const blk = curBlock(); if (!blk) { toast('קודם עומדים בשורה בתוך הטקסט'); return; }

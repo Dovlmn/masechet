@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-10.47';
+const BUILD = '2026-12-10.48';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -1494,6 +1494,14 @@ function runsFromHtml(html, extra = {}) {
   walk(d, { b: false, i: false, u: false });
   return runs;
 }
+function srcStyle(rFont) {                                            // סגנון "מקור" ב־Word לפי ההגדרה במסכת
+  const s = (typeof edPref !== 'undefined' && edPref.src) || { size: 90, indent: 1 };
+  const f = s.font ? { ascii: s.font, hAnsi: s.font, cs: s.font, eastAsia: s.font } : rFont;
+  const sz = Math.round(24 * (s.size || 100) / 100);
+  return { id: 'Source', name: 'מקור', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+    run: { font: f, size: sz, sizeComplexScript: sz, italics: !!s.italic, italicsComplexScript: !!s.italic },
+    paragraph: { bidirectional: true, indent: { start: [0, 567, 1134][s.indent ?? 1] } } };
+}
 function docShell(children, comments) {
   const D = docx;
   const rFont = { ascii: FONT, hAnsi: FONT, cs: FONT, eastAsia: FONT };
@@ -1506,7 +1514,7 @@ function docShell(children, comments) {
     styles: {
       default: { document: { run: { font: rFont, size: 24, sizeComplexScript: 24, rightToLeft: true }, paragraph: { bidirectional: true, spacing: { line: 360, after: 160 } } } },
       paragraphStyles: [hstyle('Heading1', 'heading 1', 34, 360), hstyle('Heading2', 'heading 2', 28, 280), hstyle('Heading3', 'heading 3', 25, 200),
-        { id: 'Source', name: 'מקור', basedOn: 'Normal', next: 'Normal', quickFormat: true, paragraph: { bidirectional: true, indent: { start: 720 } } },
+        srcStyle(rFont),
         { id: 'Title', name: 'Title', basedOn: 'Normal', next: 'Normal', run: { font: rFont, size: 44, sizeComplexScript: 44, bold: true, boldComplexScript: true }, paragraph: { bidirectional: true, spacing: { after: 300 } } }],
     },
     sections: [{ properties: { page: { margin: { top: 1300, bottom: 1300, left: 1300, right: 1300 } } }, children }],
