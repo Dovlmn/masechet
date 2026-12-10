@@ -465,3 +465,17 @@ li.pre .nm{font-weight:400!important;font-style:italic;color:var(--mute)}
 .ed p.para.h2{border-right:3px solid var(--accent);padding-right:12px}
 .ed p.para.q{border-right:3px solid var(--line2);padding-right:14px}
 .ed p.para.h1{padding-right:12px}
+/* תצוגה גדולה, בלי מסגרת, יישור לשני הצדדים */
+.ed2 .col{max-width:980px;--edfs:23px}
+.ed,.ed:focus,.ed:focus-visible,.ed p:focus{outline:none!important;box-shadow:none!important;background:transparent}
+.ed{font-size:var(--edfs);line-height:1.8}
+.ed p.q{font-size:calc(var(--edfs) * .9)}
+.ed p.h1{font-size:calc(var(--edfs) * 1.05)}
+.ed p.h2{font-size:calc(var(--edfs) * .85)}
+.col.just .ed p:not(.h1):not(.h2){text-align:justify;text-justify:inter-word}
+.edbar .ico{padding:4px 9px;display:inline-flex;align-items:center;gap:1px;font-weight:600}
+.edbar .ico svg{width:18px;height:18px}
+.edbar .ico small{font-size:12px}
+.edbar .ico.on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.gp{font-size:21px}
+@media (max-width:640px){.ed2 .col{--edfs:19px}}

@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-10.45';
+const EDITOR_V = '2026-12-10.46';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -116,6 +116,8 @@ function render() {
 
 /* ---------- העורך ---------- */
 let edT = null, acState = null, edSig = '';
+const edPref = { fs: innerWidth <= 640 ? 19 : 23, just: true, ...LS.get('edPref', {}) };      // גודל טקסט ויישור – נשמרים במכשיר
+function applyPref() { const c = $('#col'); if (!c) return; c.style.setProperty('--edfs', edPref.fs + 'px'); c.classList.toggle('just', !!edPref.just); }
 function blockHTML(p) {
   const t = ptext(p), l = hLevel(t);
   return `<p class="para${l ? ' h' + l : ''}${p.q && !l ? ' q' : ''}" data-id="${p.id}"${p.ck != null ? ` data-ck="${p.ck}"` : ''}>${p.html || '<br>'}</p>`;
@@ -128,6 +130,9 @@ function renderEditor() {
       <button data-h="2" title="חוליה (## בתחילת שורה)"><b>##</b> חוליה</button>
       <button data-q title="ציטוט / מקור">ציטוט</button>
       <span class="sp"></span><span class="edwc" id="edwc"></span>
+      <button data-just class="ico${edPref.just ? ' on' : ''}" title="יישור לשני הצדדים" aria-label="יישור לשני הצדדים"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h16M4 18h16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
+      <button data-fs="-1" class="ico" title="הקטנת הטקסט" aria-label="הקטנת הטקסט">א<small>−</small></button>
+      <button data-fs="1" class="ico" title="הגדלת הטקסט" aria-label="הגדלת הטקסט">א<small>+</small></button>
     </div>
     <div id="ed" class="ed" contenteditable="true" dir="rtl" spellcheck="false">${P.paras.filter(p => !p.del).map(blockHTML).join('') || '<p class="para"><br></p>'}</div>
     <div id="gut" class="gut"></div>`;
@@ -142,11 +147,14 @@ function renderEditor() {
   $$('#edbar button').forEach(b => b.addEventListener('mousedown', e => e.preventDefault()));
   $('#edbar').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.just != null) { edPref.just = !edPref.just; LS.set('edPref', edPref); applyPref(); b.classList.toggle('on', edPref.just); return; }
+    if (b.dataset.fs) { edPref.fs = Math.max(16, Math.min(34, edPref.fs + 2 * b.dataset.fs)); LS.set('edPref', edPref); applyPref(); positionGut(); return; }
     const blk = curBlock(); if (!blk) { toast('קודם עומדים בשורה בתוך הטקסט'); return; }
     if (b.dataset.h) setHeading(blk, +b.dataset.h);
     if (b.dataset.q != null) { blk.classList.toggle('q'); syncEd(); }
   };
   ed.addEventListener('scroll', positionGut);
+  applyPref();
   wcLine(); clBar(); decorateCards();
 }
 function curBlock() {
