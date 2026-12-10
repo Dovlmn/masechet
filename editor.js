@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-10.55';
+const EDITOR_V = '2026-12-10.56';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -198,7 +198,7 @@ function renderEditor() {
   edSig = P.paras.filter(p => !p.del).map(p => p.id + '\u0001' + p.html + (p.q ? 'q' : '')).join('\u0002');
   const ed = $('#ed');
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch {}
-  ed.addEventListener('input', () => { tidyBlocks(); clearTimeout(edT); edT = setTimeout(() => { syncEd(); renderSide(); clBar(); decorateCards(); }, 300); autocomplete(); });
+  ed.addEventListener('input', () => { tidyBlocks(); clearTimeout(edT); edT = setTimeout(() => { syncEd(); renderSide(); clBar(); decorateCards(); markNotes(); }, 300); autocomplete(); });
   ed.addEventListener('keydown', edKey);
   ed.addEventListener('paste', edPaste);
   ed.addEventListener('blur', () => { setTimeout(() => { if (!$('#ac')?.matches(':hover')) closeAC(); }, 150); syncEd(); });
@@ -217,7 +217,16 @@ function renderEditor() {
   };
   ed.addEventListener('scroll', positionGut);
   applyPref();
-  wcLine(); clBar(); decorateCards();
+  wcLine(); clBar(); decorateCards(); markNotes();
+}
+function markNotes() {                                              // [טקסט בסוגריים מרובעים] = הערת שוליים ב־Word
+  if (!HL) return; const ed = $('#ed'); if (!ed) return CSS.highlights.delete('fn');
+  const R = [];
+  for (const b of ed.children) {
+    const t = b.textContent; if (!t.includes('[')) continue;
+    for (const m of t.matchAll(/\[[^\[\]]*\]/g)) { const a = pointAt(b, m.index), z = pointAt(b, m.index + m[0].length), r = document.createRange(); try { r.setStart(a.node, a.off); r.setEnd(z.node, z.off); R.push(r); } catch {} }
+  }
+  if (R.length) CSS.highlights.set('fn', new Highlight(...R)); else CSS.highlights.delete('fn');
 }
 function curBlock() {
   const s = getSelection(); if (!s.rangeCount) return null;
@@ -429,7 +438,7 @@ addEventListener('resize', () => positionGut());
 
 /* ---------- ייצוא ---------- */
 function exportFlow() {
-  syncEd();
+  syncEd(); FN = { n: 1, notes: {} };
   const D = docx, C = makeCommenter(), out = [];
   out.push(new D.Paragraph({ style: 'Title', bidirectional: true, children: [new D.TextRun({ text: P.title, rightToLeft: true })] }));
   for (const p of P.paras) {
@@ -440,7 +449,7 @@ function exportFlow() {
   exportDoc(out, C.comments, 'טקסט');
 }
 function exportSkeleton() {
-  syncEd();
+  syncEd(); FN = { n: 1, notes: {} };
   const D = docx, C = makeCommenter(), out = [];
   out.push(new D.Paragraph({ style: 'Title', bidirectional: true, children: [new D.TextRun({ text: P.title, rightToLeft: true })] }));
   const body = p => out.push(C.para(runsFromHtml(p.html), cardNotes(p), p.q ? { style: 'Source' } : {}));

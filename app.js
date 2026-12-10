@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-10.55';
+const BUILD = '2026-12-10.56';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -1481,13 +1481,37 @@ function sortable(container, itemSel, handleSel, onDrop) {
 
 /* ---------- Word export ---------- */
 const FONT = 'David';
+const FNSZ = { size: 20, sizeComplexScript: 20 };
+let FN = null;                                                       // הערות שוליים של הייצוא הנוכחי: [טקסט בסוגריים מרובעים]
 function runsFromHtml(html, extra = {}) {
   const D = docx; const runs = [];
   const d = document.createElement('div'); d.innerHTML = html;
+  const full = d.textContent, notes = FN ? [...full.matchAll(/\[([^\[\]]*)\]/g)].filter(m => m[1].trim()) : [];
+  let pos = 0, ni = 0, buf = null;                                   // buf: ריצות שנאספות לתוך הערה פתוחה
+  const mk = (text, st, ex = extra) => new D.TextRun({ text, rightToLeft: true, bold: st.b, boldComplexScript: st.b, italics: st.i, italicsComplexScript: st.i, underline: st.u ? {} : undefined, ...ex });
+  const emitText = (text, st) => {
+    while (text) {
+      const m = notes[ni];
+      if (buf) {                                                     // בתוך הערה – עד הסוגר
+        const end = m.index + m[0].length - 1 - pos;
+        if (end >= text.length) { buf.push(mk(text, st, FNSZ)); pos += text.length; return; }
+        if (end > 0) buf.push(mk(text.slice(0, end), st, FNSZ));
+        const id = FN.n++; FN.notes[id] = { children: [new D.Paragraph({ bidirectional: true, children: buf.length ? buf : [mk(m[1], st, FNSZ)] })] };
+        runs.push(new D.FootnoteReferenceRun(id));
+        buf = null; ni++; text = text.slice(end + 1); pos += end + 1; continue;
+      }
+      if (!m) { runs.push(mk(text, st)); pos += text.length; return; }
+      const start = m.index - pos;
+      if (start >= text.length) { runs.push(mk(text, st)); pos += text.length; return; }
+      const before = text.slice(0, start).replace(/\s+$/, '');      // בלי רווח לפני מספר ההערה
+      if (before) runs.push(mk(before, st));
+      buf = []; text = text.slice(start + 1); pos += start + 1;
+    }
+  };
   const walk = (n, st) => {
     for (const c of n.childNodes) {
-      if (c.nodeType === 3) { if (c.nodeValue) runs.push(new D.TextRun({ text: c.nodeValue, rightToLeft: true, bold: st.b, boldComplexScript: st.b, italics: st.i, italicsComplexScript: st.i, underline: st.u ? {} : undefined, ...extra })); }
-      else if (c.tagName === 'BR') runs.push(new D.TextRun({ break: 1, rightToLeft: true }));
+      if (c.nodeType === 3) { if (c.nodeValue) emitText(c.nodeValue, st); }
+      else if (c.tagName === 'BR') { if (!buf) runs.push(new D.TextRun({ break: 1, rightToLeft: true })); pos += 0; }
       else walk(c, { b: st.b || c.tagName === 'B', i: st.i || c.tagName === 'I', u: st.u || c.tagName === 'U' });
     }
   };
@@ -1511,6 +1535,7 @@ function docShell(children, comments) {
   return new D.Document({
     creator: 'מסכת', title: P.title,
     comments: { children: comments },
+    footnotes: FN ? FN.notes : {},
     styles: {
       default: { document: { run: { font: rFont, size: 24, sizeComplexScript: 24, rightToLeft: true }, paragraph: { bidirectional: true, spacing: { line: 360, after: 160 } } } },
       paragraphStyles: [hstyle('Heading1', 'heading 1', 34, 360), hstyle('Heading2', 'heading 2', 28, 280), hstyle('Heading3', 'heading 3', 25, 200),
@@ -1533,9 +1558,11 @@ function makeCommenter() {
 }
 async function exportDoc(children, comments, suffix) {
   try {
+    FN ||= { n: 1, notes: {} };
     const blob = await docx.Packer.toBlob(docShell(children, comments));
     download(blob, `${P.title} – ${suffix}.docx`);
   } catch (e) { toast('הייצוא נכשל: ' + e.message); }
+  FN = null;
 }
 function exportSkeleton() {
   const D = docx, nums = numbers(), C = makeCommenter(), out = [];
