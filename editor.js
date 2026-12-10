@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-10.51';
+const EDITOR_V = '2026-12-10.52';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -285,7 +285,38 @@ function edKey(e) {
     if ((e.key === 'Enter' || e.key === 'Tab') && acState.i >= 0) { e.preventDefault(); chooseAC(acState.list[acState.i]); return; }
     if (e.key === 'Escape') { closeAC(); return; }
   }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) { e.preventDefault(); wordNav(e.key, e.shiftKey); return; }
   if ((e.ctrlKey || e.metaKey) && (e.key === '1' || e.key === '2')) { e.preventDefault(); const b = curBlock(); if (b) setHeading(b, +e.key); return; }
+}
+/* קפיצות כמו ב־Word: Ctrl+חץ ימינה/שמאלה – מילה (לפי הכיוון על המסך), Ctrl+חץ למעלה/למטה – ראש הפסקה */
+function wordNav(key, extend) {
+  const s = getSelection(); if (!s.rangeCount) return;
+  const how = extend ? 'extend' : 'move';
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    const fwd = key === 'ArrowLeft';                                 // בעברית שמאלה = קדימה בטקסט
+    if (fwd) { s.modify(how, 'forward', 'word'); skipSpaces(s, how, true); }
+    else { skipSpaces(s, how, false); s.modify(how, 'backward', 'word'); }
+    return;
+  }
+  const ed = $('#ed'), blocks = [...ed.children];
+  let b = s.focusNode; while (b && b.parentNode !== ed) b = b.parentNode; if (!b) return;
+  const i = blocks.indexOf(b), off = offsetIn(b, s.focusNode, s.focusOffset);
+  let target;
+  if (key === 'ArrowUp') target = off > 0 ? b : blocks[Math.max(0, i - 1)];
+  else target = blocks[i + 1] || b;
+  const pos = (key === 'ArrowDown' && !blocks[i + 1]) ? b.textContent.length : 0;
+  const a = pointAt(target, pos);
+  if (extend) s.extend(a.node, a.off); else s.collapse(a.node, a.off);
+  const r = target.getBoundingClientRect(), m = $('#main').getBoundingClientRect();
+  if (r.top < m.top + 70 || r.top > m.bottom - 60) target.scrollIntoView({ block: 'center' });
+}
+function skipSpaces(s, how, fwd) {                                  // אחרי מילה – לתחילת המילה הבאה, כמו ב־Word
+  for (let k = 0; k < 3; k++) {
+    const n = s.focusNode, o = s.focusOffset;
+    if (n.nodeType !== 3) return;
+    const ch = fwd ? n.nodeValue[o] : n.nodeValue[o - 1];
+    if (ch === ' ' || ch === '\u00a0') s.modify(how, fwd ? 'forward' : 'backward', 'character'); else return;
+  }
 }
 function edPaste(e) {
   e.preventDefault();
