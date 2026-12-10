@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-10.49';
+const BUILD = '2026-12-10.50';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -1577,6 +1577,7 @@ function exportFlow() {
   if ((typeof CLEAN_V === 'undefined' || CLEAN_V !== BUILD || typeof EDITOR_V === 'undefined' || EDITOR_V !== BUILD) && !sessionStorage.getItem('mHeal' + BUILD)) {   // קובץ ישן מהמטמון – מנקים ומרעננים פעם אחת
     sessionStorage.setItem('mHeal' + BUILD, 1);
     try { for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope.includes('/masechet/')) await r.unregister(); for (const k of await caches.keys()) if (k.startsWith('masechet-')) await caches.delete(k); } catch {}
+    try { await Promise.all(['./', 'index.html', 'app.js', 'style.css', 'clean.js', 'editor.js', 'terms-seed.js'].map(f => fetch(f, { cache: 'reload' }))); } catch {}   // מרענן גם את מטמון הדפדפן
     location.reload(); return;
   }
   await DB.open(); deviceClass(); lastLayout = NARROW() ? 'n' : TAB() ? 't' : 'd';
@@ -1595,7 +1596,7 @@ async function checkUpdate() {
     if (v && v !== BUILD && !$('#upd')) {
       const b = document.createElement('button'); b.id = 'upd'; b.className = 'updbar';
       b.textContent = 'גרסה חדשה של מסכת מוכנה – לחיצה לעדכון';
-      b.onclick = async () => { await flush(); location.reload(); };
+      b.onclick = async () => { await flush(); try { await Promise.all(['./', 'index.html', 'app.js', 'style.css'].map(f => fetch(f, { cache: 'reload' }))); } catch {} location.reload(); };
       document.body.append(b);
     }
   } catch {}
