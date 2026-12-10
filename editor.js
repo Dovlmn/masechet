@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-10.48';
+const EDITOR_V = '2026-12-10.49';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -127,6 +127,8 @@ function applyPref() {
   const f = FONTS.find(x => x[0] === edPref.font) || FONTS[0];
   c.style.setProperty('--edfs', edPref.fs + 'px'); c.style.setProperty('--edff', `"${f[0]}", var(--serif)`);
   c.classList.toggle('just', !!edPref.just);
+  const m = $('#main'); if (m) { BGS.forEach(([k]) => m.classList.remove('bg-' + k)); m.classList.add('bg-' + (edPref.bg || 'paper')); }
+  const sw = $('#bgsw'); if (sw) sw.className = 'sw bg-' + (edPref.bg || 'paper');
   const s = edPref.src, sf = FONTS.find(x => x[0] === s.font);
   c.style.setProperty('--qff', sf ? `"${sf[0]}", var(--serif)` : 'inherit');
   c.style.setProperty('--qfs', s.size / 100);
@@ -158,6 +160,13 @@ function srcMenu(btn) {
   };
   bind();
 }
+const BGS = [['paper', 'נייר'], ['sepia', 'ספיה'], ['sepia2', 'ספיה כהה'], ['white', 'לבן'], ['mint', 'ירקרק'], ['night', 'לילה']];
+function bgMenu(btn) {
+  const cur = edPref.bg || 'paper';
+  const pop = openPop(btn, `<div class="menu bgmenu"><div class="srch">רקע לאזור העריכה</div><div class="bgrid">${BGS.map(([k, n]) => `<button data-b="${k}" class="bgo bg-${k}${k === cur ? ' on' : ''}"><span class="smp">אבג</span><span class="nm">${n}</span></button>`).join('')}</div></div>`);
+  pop.onmousedown = e => e.preventDefault();
+  pop.onclick = e => { const b = e.target.closest('[data-b]'); if (!b) return; edPref.bg = b.dataset.b; LS.set('edPref', edPref); applyPref(); closePop(); };
+}
 function fontMenu(btn) {
   const cur = edPref.font || FONTS[0][0];
   FONTS.forEach(([f]) => document.fonts?.load(`18px "${f}"`, 'אבג').catch(() => {}));
@@ -178,6 +187,7 @@ function renderEditor() {
       <button data-q title="סימון הפסקה כמקור (ציטוט)">מקור</button>
       <button data-qs class="ico" data-pop title="הגדרת סגנון מקור" aria-label="הגדרת סגנון מקור">⚙</button>
       <span class="sp"></span><span class="edwc" id="edwc"></span>
+      <button data-bg class="ico bgbtn" data-pop title="רקע" aria-label="רקע"><span class="sw" id="bgsw"></span></button>
       <button data-font class="ico fontbtn" data-pop title="גופן" aria-label="גופן"><span id="fontnm"></span> ▾</button>
       <button data-just class="ico${edPref.just ? ' on' : ''}" title="יישור לשני הצדדים" aria-label="יישור לשני הצדדים"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h16M4 18h16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
       <button data-fs="-1" class="ico" title="הקטנת הטקסט" aria-label="הקטנת הטקסט">א<small>−</small></button>
@@ -197,6 +207,7 @@ function renderEditor() {
   $('#edbar').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.font != null) { fontMenu(b); return; }
+    if (b.dataset.bg != null) { bgMenu(b); return; }
     if (b.dataset.qs != null) { srcMenu(b); return; }
     if (b.dataset.just != null) { edPref.just = !edPref.just; LS.set('edPref', edPref); applyPref(); b.classList.toggle('on', edPref.just); return; }
     if (b.dataset.fs) { edPref.fs = Math.max(16, Math.min(34, edPref.fs + 2 * b.dataset.fs)); LS.set('edPref', edPref); applyPref(); positionGut(); return; }
