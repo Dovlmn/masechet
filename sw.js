@@ -1,7 +1,8 @@
-const CACHE = 'masechet-v10';
+const CACHE = 'masechet-v11';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'clean.js', 'editor.js', 'terms-seed.js', 'manifest.webmanifest', 'vendor/jszip.min.js',
   'vendor/mammoth.browser.min.js', 'vendor/docx.iife.js',
   'fonts/frank-400.woff2', 'fonts/frank-500.woff2', 'fonts/frank-700.woff2', 'fonts/heebo-400.woff2', 'fonts/heebo-500.woff2',
+  'fonts/david-libre-hebrew-400-normal.woff2', 'fonts/david-libre-hebrew-700-normal.woff2', 'fonts/noto-serif-hebrew-hebrew-400-normal.woff2', 'fonts/noto-serif-hebrew-hebrew-700-normal.woff2', 'fonts/bona-nova-hebrew-400-normal.woff2', 'fonts/bona-nova-hebrew-700-normal.woff2', 'fonts/assistant-hebrew-400-normal.woff2', 'fonts/assistant-hebrew-700-normal.woff2', 'fonts/rubik-hebrew-400-normal.woff2', 'fonts/rubik-hebrew-700-normal.woff2', 'fonts/miriam-libre-hebrew-400-normal.woff2', 'fonts/miriam-libre-hebrew-700-normal.woff2', 'fonts/alef-hebrew-400-normal.woff2', 'fonts/alef-hebrew-700-normal.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png', 'icons/emblem.png', 'icons/favicon.png',
   'ipad/', 'ipad/index.html', 'ipad/ipad.js', 'ipad/ipad.css', 'ipad/_shared.js', 'ipad/manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });

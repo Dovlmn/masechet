@@ -1,3 +1,17 @@
+@font-face{font-family:"David Libre";src:url(fonts/david-libre-hebrew-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"David Libre";src:url(fonts/david-libre-hebrew-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Noto Serif Hebrew";src:url(fonts/noto-serif-hebrew-hebrew-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Noto Serif Hebrew";src:url(fonts/noto-serif-hebrew-hebrew-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Bona Nova";src:url(fonts/bona-nova-hebrew-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Bona Nova";src:url(fonts/bona-nova-hebrew-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Assistant";src:url(fonts/assistant-hebrew-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Assistant";src:url(fonts/assistant-hebrew-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Rubik";src:url(fonts/rubik-hebrew-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Rubik";src:url(fonts/rubik-hebrew-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Miriam Libre";src:url(fonts/miriam-libre-hebrew-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Miriam Libre";src:url(fonts/miriam-libre-hebrew-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Alef";src:url(fonts/alef-hebrew-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Alef";src:url(fonts/alef-hebrew-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
 @font-face{font-family:"Frank";src:url(fonts/frank-400.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"Frank";src:url(fonts/frank-500.woff2) format("woff2");font-weight:500;font-display:swap}
 @font-face{font-family:"Frank";src:url(fonts/frank-700.woff2) format("woff2");font-weight:700;font-display:swap}
@@ -479,3 +493,10 @@ li.pre .nm{font-weight:400!important;font-style:italic;color:var(--mute)}
 .edbar .ico.on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
 .gp{font-size:21px}
 @media (max-width:640px){.ed2 .col{--edfs:19px}}
+.ed{font-family:var(--edff,var(--serif))}
+.gath .gp{font-family:var(--edff,var(--serif))}
+.edbar .fontbtn{font-weight:400;font-size:15px;gap:4px;min-width:96px;justify-content:space-between}
+.fontmenu{min-width:240px}
+.fontmenu button{display:flex;justify-content:space-between;align-items:baseline;gap:14px;font-size:18px}
+.fontmenu button i{font-style:normal;font-size:14px;color:var(--mute)}
+.fontmenu button.on{background:var(--accent-bg)}
