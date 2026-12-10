@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-10.53';
+const EDITOR_V = '2026-12-10.54';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -141,7 +141,7 @@ function srcMenu(btn) {
   const draw = () => `<div class="menu srcmenu"><div class="srch">סגנון מקור</div>
     <label>גופן<select id="qsf"><option value="">כמו הטקסט</option>${FONTS.map(([f, n]) => `<option value="${f}"${s.font === f ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
     <label>גודל<span class="qrow"><button data-d="-5">−</button><b>${s.size}%</b><button data-d="5">+</button></span></label>
-    <label>הזחה (משני הצדדים)<span class="qrow">${['בלי', 'קטנה', 'גדולה'].map((n, i) => `<button data-ind="${i}" class="${s.indent === i ? 'on' : ''}">${n}</button>`).join('')}</span></label>
+    <label>הזחה מימין<span class="qrow">${['בלי', 'קטנה', 'גדולה'].map((n, i) => `<button data-ind="${i}" class="${s.indent === i ? 'on' : ''}">${n}</button>`).join('')}</span></label>
     <label class="chk"><input type="checkbox" id="qsb"${s.box ? ' checked' : ''}> רקע וקו בצד</label>
     <label class="chk"><input type="checkbox" id="qsi"${s.italic ? ' checked' : ''}> נטוי</label>
     <p class="srcnote">חל על כל פסקאות המקור, גם בייצוא ל־Word (גופן, גודל, הזחה ונטוי).</p></div>`;

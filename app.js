@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-10.53';
+const BUILD = '2026-12-10.54';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -1500,7 +1500,7 @@ function srcStyle(rFont) {                                            // סגנ�
   const sz = Math.round(24 * (s.size || 100) / 100);
   return { id: 'Source', name: 'מקור', basedOn: 'Normal', next: 'Normal', quickFormat: true,
     run: { font: f, size: sz, sizeComplexScript: sz, italics: !!s.italic, italicsComplexScript: !!s.italic },
-    paragraph: { bidirectional: true, indent: { start: [0, 567, 1134][s.indent ?? 1], end: [0, 567, 1134][s.indent ?? 1] } } };
+    paragraph: { bidirectional: true, indent: { start: [0, 567, 1134][s.indent ?? 1] } } };
 }
 function docShell(children, comments) {
   const D = docx;
