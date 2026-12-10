@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-10.50';
+const BUILD = '2026-12-10.51';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
