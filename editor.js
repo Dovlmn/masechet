@@ -1,0 +1,374 @@
+/* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
+'use strict';
+const EDITOR_V = '2026-12-10.45';
+
+/* ---------- זיהוי כותרות ---------- */
+const HRE = /^\s*(#{1,6})\s*/;
+const hLevel = txt => { const m = txt.match(HRE); return m ? Math.min(2, m[1].length) : 0; };
+const hName = txt => txt.replace(HRE, '').trim();
+const normName = s => s.replace(/[.,:;!?"'״׳()\-–]/g, '').replace(/\s+/g, ' ').trim();
+const ptext = p => plain(p.html).replace(/\n/g, ' ');
+
+/* ---------- המרה חד־פעמית של שיעורים מהשיטה הקודמת ---------- */
+function migrate(P) {
+  if (P.fmt === 2) return;
+  P.legacy = { paras: clone(P.paras), topics: clone(P.topics || []) };   // גיבוי – לא נמחק
+  const tn = id => (P.topics || []).find(t => t.id === id);
+  const out = []; let curTop = null, curKid = null;
+  for (const p of P.paras) {
+    if (p.del) continue;
+    if (p.t === 'h') {
+      const t = plain(p.html).trim();
+      if (!HRE.test(t)) p.html = (p.lvl > 1 ? '## ' : '# ') + p.html;
+      out.push(p); continue;
+    }
+    const t = p.a && p.a.length ? tn(p.a[0]) : null;
+    if (t) {
+      const top = t.parent ? tn(t.parent) : t, kid = t.parent ? t : null;
+      if (top && top.id !== curTop) { out.push({ id: uid(), t: 'h', lvl: 1, html: '# ' + esc(top.name), a: [] }); curTop = top.id; curKid = null; }
+      if (kid && kid.id !== curKid) { out.push({ id: uid(), t: 'h', lvl: 2, html: '## ' + esc(kid.name), a: [] }); curKid = kid.id; }
+    }
+    out.push(p);
+  }
+  P.paras = out; P.fmt = 2;
+}
+
+/* ---------- מבנה: מקטעים לפי הכותרות ---------- */
+function sections() {                                               // [{h: para|null, lvl, name, paras:[...]}]
+  const S = []; let cur = { h: null, lvl: 0, name: '', paras: [] };
+  for (const p of P.paras) {
+    if (p.del) continue;
+    const t = ptext(p), l = hLevel(t);
+    if (l) { if (cur.h || cur.paras.length) S.push(cur); cur = { h: p, lvl: l, name: hName(t), paras: [] }; }
+    else cur.paras.push(p);
+  }
+  if (cur.h || cur.paras.length) S.push(cur);
+  return S;
+}
+const pWords = p => { const t = ptext(p).trim(); return t ? t.split(/\s+/).length : 0; };
+function skeleton() {                                               // נושאים (רמה 1) עם החוליות והמילים שלהם
+  const S = sections(), tops = [];
+  let cur = null;
+  for (const s of S) {
+    const w = s.paras.reduce((a, p) => a + pWords(p), 0);
+    if (s.lvl === 1 || !s.h) { cur = { ...s, w, kids: [] }; tops.push(cur); }
+    else { if (!cur) { cur = { h: null, lvl: 0, name: '', paras: [], w: 0, kids: [] }; tops.push(cur); } cur.kids.push({ ...s, w }); cur.w += w; }
+  }
+  return tops;
+}
+function topicNames() {                                             // שמות ייחודיים לפי סדר הופעה, עם מספר הופעות
+  const m = new Map();
+  for (const t of skeleton()) if (t.h) { const k = normName(t.name); if (!m.has(k)) m.set(k, { name: t.name, n: 0, w: 0, lvl: 1 }); const o = m.get(k); o.n++; o.w += t.w; }
+  return [...m.values()];
+}
+function allHeadingNames(lvl) { const s = new Set(); for (const p of P.paras) { const t = ptext(p); if (hLevel(t) === lvl && hName(t)) s.add(hName(t)); } return [...s]; }
+
+/* ---------- המסך ---------- */
+function openProject(id) { return openProject2(id); }
+async function openProject2(id) {
+  P = await DB.get(id); if (!P) return home();
+  P.order ||= {}; P.recent ||= []; P.cards ||= [];
+  if (P.fmt !== 2) { migrate(P); save(); }
+  view = { mode: 'read', topic: null };
+  history.replaceState(null, '', '#' + id);
+  $('#app').innerHTML = `<div class="proj ed2">
+    <div class="top">
+      <button class="ib" id="pb" aria-label="לכל השיעורים">${ic('back')}</button>
+      <button class="ib drawerbtn" id="pd" aria-label="שלד">${ic('menu')}</button>
+      <div class="title" id="pt" contenteditable="plaintext-only" spellcheck="false"></div>
+      <span class="sp"></span>
+      <button id="syncbtn" class="ib" title="סנכרון" aria-label="סנכרון"><span id="syncst" class="syncst ${Sync.key ? Sync.state : 'off'}" title="${SYNC_LABEL[Sync.key ? Sync.state : 'off']}"></span></button>
+      <button class="ib" id="px" data-pop aria-label="ייצוא">${ic('down')}</button>
+    </div>
+    <aside class="side" id="side"></aside><div class="scrim" id="scrim"></div>
+    <main class="main" id="main"><div class="col" id="col"></div></main></div>`;
+  $('#pt').textContent = P.title;
+  $('#pt').oninput = () => { P.title = $('#pt').textContent.trim() || 'שיעור ללא שם'; save(); };
+  $('#pt').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } };
+  $('#syncbtn').onclick = syncDialog;
+  $('#pb').onclick = async () => { await flush(); home(); };
+  $('#pd').onclick = () => $('.proj').classList.add('drawer');
+  $('#scrim').onclick = () => $('.proj').classList.remove('drawer');
+  $('#px').onclick = () => {
+    const pop = openPop($('#px'), `<div class="menu"><button data-a="fl">Word – הטקסט כמו שהוא, עם הכותרות</button><button data-a="sk">Word – לפי השלד (כל נושא עם כל החומר שלו)</button><button data-a="bk">גיבוי השיעור (קובץ)</button><hr><button data-a="tm">בנק מונחים</button>${P.cl ? '<button data-a="raw">התמלול הגולמי</button><button data-a="rawdl">הורדת התמלול הגולמי</button>' : ''}</div>`);
+    pop.onclick = e => { const a = e.target.closest('button')?.dataset.a; closePop(); syncEd();
+      if (a === 'sk') exportSkeleton(); if (a === 'fl') exportFlow(); if (a === 'tm') termsDialog(); if (a === 'raw') rawView(null);
+      if (a === 'rawdl') download(new Blob([P.raw || ''], { type: 'text/plain;charset=utf-8' }), `${P.title} – תמלול גולמי.txt`);
+      if (a === 'bk') { download(new Blob([JSON.stringify({ app: 'masechet', v: APP_VERSION, projects: [P] })], { type: 'application/json' }), `${P.title}-גיבוי-${stamp()}.json`); localStorage.setItem('masechet.lastBackup', Date.now()); } };
+  };
+  render();
+}
+
+function go(mode, name, focusPid) {
+  syncEd();
+  view = { mode, topic: name ?? null };
+  $('.proj')?.classList.remove('drawer');
+  render(); $('#main').scrollTop = 0;
+  if (focusPid) jumpTo(focusPid);
+}
+function render() {
+  if (!P || !$('.ed2')) return;
+  renderSide();
+  const st = $('#main').scrollTop;
+  if (view.mode === 'topic' && view.topic) renderGather(view.topic); else renderEditor();
+  $('#main').scrollTop = st;
+}
+
+/* ---------- העורך ---------- */
+let edT = null, acState = null, edSig = '';
+function blockHTML(p) {
+  const t = ptext(p), l = hLevel(t);
+  return `<p class="para${l ? ' h' + l : ''}${p.q && !l ? ' q' : ''}" data-id="${p.id}"${p.ck != null ? ` data-ck="${p.ck}"` : ''}>${p.html || '<br>'}</p>`;
+}
+function renderEditor() {
+  view.mode = 'read';
+  const col = $('#col');
+  col.innerHTML = `<div class="edbar" id="edbar">
+      <button data-h="1" title="נושא (# בתחילת שורה)"><b>#</b> נושא</button>
+      <button data-h="2" title="חוליה (## בתחילת שורה)"><b>##</b> חוליה</button>
+      <button data-q title="ציטוט / מקור">ציטוט</button>
+      <span class="sp"></span><span class="edwc" id="edwc"></span>
+    </div>
+    <div id="ed" class="ed" contenteditable="true" dir="rtl" spellcheck="false">${P.paras.filter(p => !p.del).map(blockHTML).join('') || '<p class="para"><br></p>'}</div>
+    <div id="gut" class="gut"></div>`;
+  edSig = P.paras.filter(p => !p.del).map(p => p.id + '\u0001' + p.html + (p.q ? 'q' : '')).join('\u0002');
+  const ed = $('#ed');
+  try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch {}
+  ed.addEventListener('input', () => { tidyBlocks(); clearTimeout(edT); edT = setTimeout(() => { syncEd(); renderSide(); clBar(); decorateCards(); }, 300); autocomplete(); });
+  ed.addEventListener('keydown', edKey);
+  ed.addEventListener('paste', edPaste);
+  ed.addEventListener('blur', () => { setTimeout(() => { if (!$('#ac')?.matches(':hover')) closeAC(); }, 150); syncEd(); });
+  document.addEventListener('selectionchange', edSel);
+  $$('#edbar button').forEach(b => b.addEventListener('mousedown', e => e.preventDefault()));
+  $('#edbar').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const blk = curBlock(); if (!blk) { toast('קודם עומדים בשורה בתוך הטקסט'); return; }
+    if (b.dataset.h) setHeading(blk, +b.dataset.h);
+    if (b.dataset.q != null) { blk.classList.toggle('q'); syncEd(); }
+  };
+  ed.addEventListener('scroll', positionGut);
+  wcLine(); clBar(); decorateCards();
+}
+function curBlock() {
+  const s = getSelection(); if (!s.rangeCount) return null;
+  let n = s.anchorNode; const ed = $('#ed'); if (!ed || !ed.contains(n)) return null;
+  while (n && n.parentNode !== ed) n = n.parentNode;
+  return n && n.nodeType === 1 ? n : null;
+}
+function tidyBlocks() {                                             // מחלקות לפי תוכן השורה; טקסט חשוף נעטף בפסקה
+  const ed = $('#ed'); if (!ed) return;
+  for (const n of [...ed.childNodes]) {
+    if (n.nodeType === 3) { if (!n.nodeValue.trim()) { n.remove(); continue; } const p = document.createElement('p'); n.replaceWith(p); p.append(n); placeEnd(p); }
+    else if (n.nodeType === 1 && n.tagName !== 'P') { const p = document.createElement('p'); p.innerHTML = n.innerHTML; if (n.dataset?.id) p.dataset.id = n.dataset.id; n.replaceWith(p); placeEnd(p); }
+  }
+  const groups = new Map();
+  for (const b of ed.children) {
+    const l = hLevel(b.textContent);
+    b.classList.add('para'); b.classList.toggle('h1', l === 1); b.classList.toggle('h2', l === 2);
+    if (l) b.classList.remove('q');
+    if (!b.dataset.id) b.dataset.id = uid();
+    (groups.get(b.dataset.id) || groups.set(b.dataset.id, []).get(b.dataset.id)).push(b);
+  }
+  for (const g of groups.values()) if (g.length > 1) {              // פיצול שכפל את המזהה: הארוך שומר עליו
+    const keep = g.reduce((a, b) => b.textContent.length > a.textContent.length ? b : a);
+    for (const b of g) if (b !== keep) b.dataset.id = uid();
+  }
+}
+function placeEnd(el) { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+function syncEd() {                                                 // מהמסך אל המודל
+  const ed = $('#ed'); if (!ed || !P) return;
+  clearTimeout(edT); tidyBlocks();
+  const old = new Map(P.paras.map(p => [p.id, p]));
+  const prevById = new Map(); let prev = null;
+  const out = [];
+  for (const b of ed.children) {
+    const html = clean(b.innerHTML), txt = b.textContent, l = hLevel(txt);
+    let p = old.get(b.dataset.id);
+    if (!p) { p = { id: b.dataset.id, t: 'p', lvl: 0, html: '', del: false, a: [], o: prev?.o ?? 0 }; if (prev && prev.ck != null) p.ck = prev.ck; }
+    p.html = html; p.t = l ? 'h' : 'p'; p.lvl = l; p.del = false;
+    if (b.classList.contains('q') && !l) p.q = true; else delete p.q;
+    if (!txt.trim() && !html.replace(/<br>/g, '')) { prev = p; continue; }   // שורה ריקה לא נשמרת
+    out.push(p); prev = p;
+  }
+  const sig = a => a.map(p => p.id + '\u0001' + p.html + (p.q ? 'q' : '')).join('\u0002');
+  const changed = sig(out) !== edSig;
+  P.paras = out;
+  if (changed) { edSig = sig(out); save(); }
+  wcLine();
+}
+function wcLine() { const el = $('#edwc'); if (el) el.textContent = `${fmt(P.paras.reduce((a, p) => a + (p.t === 'p' ? pWords(p) : 0), 0))} מילים`; }
+function setHeading(blk, lvl) {
+  const t = blk.textContent, cur = hLevel(t);
+  const body = t.replace(HRE, '');
+  const s = getSelection(); const off = s.rangeCount ? offsetIn(blk, s.anchorNode, s.anchorOffset) - (t.length - t.replace(HRE, '').length) : body.length;
+  const pre = cur === lvl ? '' : '#'.repeat(lvl) + ' ';
+  if (blk.querySelector('b,i,u') && cur !== lvl) { const first = blk.firstChild; const strip = cur ? (t.length - body.length) : 0; if (first && first.nodeType === 3 && strip) first.nodeValue = first.nodeValue.slice(strip); blk.insertBefore(document.createTextNode(pre), blk.firstChild); }
+  else blk.textContent = pre + body;
+  tidyBlocks();
+  const pos = Math.max(0, Math.min(blk.textContent.length, pre.length + Math.max(0, off)));
+  const a = pointAt(blk, pos), r = document.createRange(); r.setStart(a.node, a.off); r.collapse(true); s.removeAllRanges(); s.addRange(r);
+  syncEd(); renderSide(); if (lvl && cur !== lvl) autocomplete();
+}
+function edKey(e) {
+  if (acState && $('#ac')) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); acState.i = (acState.i + (e.key === 'ArrowDown' ? 1 : -1) + acState.list.length) % acState.list.length; drawAC(); return; }
+    if ((e.key === 'Enter' || e.key === 'Tab') && acState.i >= 0) { e.preventDefault(); chooseAC(acState.list[acState.i]); return; }
+    if (e.key === 'Escape') { closeAC(); return; }
+  }
+  if ((e.ctrlKey || e.metaKey) && (e.key === '1' || e.key === '2')) { e.preventDefault(); const b = curBlock(); if (b) setHeading(b, +e.key); return; }
+}
+function edPaste(e) {
+  e.preventDefault();
+  const t = (e.clipboardData.getData('text/plain') || '').replace(/\r/g, '');
+  const lines = t.split(/\n+/);
+  lines.forEach((l, i) => { if (i) document.execCommand('insertParagraph'); if (l) document.execCommand('insertText', false, l); });
+}
+
+/* ---------- השלמת שמות נושא ---------- */
+function autocomplete() {
+  const b = curBlock(); const t = b?.textContent || ''; const l = hLevel(t);
+  if (!b || !l) return closeAC();
+  const q = normName(hName(t));
+  const names = allHeadingNames(l).filter(n => normName(n) !== q && (!q || normName(n).includes(q)));
+  if (!names.length) return closeAC();
+  acState = { blk: b, lvl: l, list: names.slice(0, 8), i: q ? 0 : -1 };
+  drawAC();
+}
+function drawAC() {
+  let box = $('#ac'); if (!box) { box = document.createElement('div'); box.id = 'ac'; box.className = 'ac'; document.body.append(box); }
+  const r = acState.blk.getBoundingClientRect();
+  box.style.top = (r.bottom + 4) + 'px'; box.style.right = (innerWidth - r.right) + 'px';
+  box.innerHTML = `<div class="ach">${acState.lvl === 1 ? 'נושאים' : 'חוליות'} שכבר כתבת</div>` + acState.list.map((n, i) => `<button class="${i === acState.i ? 'on' : ''}" data-i="${i}">${esc(n)}</button>`).join('');
+  box.onmousedown = e => e.preventDefault();
+  box.onclick = e => { const b = e.target.closest('[data-i]'); if (b) chooseAC(acState.list[+b.dataset.i]); };
+}
+function chooseAC(name) {
+  const { blk, lvl } = acState; closeAC();
+  blk.textContent = '#'.repeat(lvl) + ' ' + name; placeEnd(blk); tidyBlocks(); syncEd(); renderSide();
+}
+function closeAC() { acState = null; $('#ac')?.remove(); }
+function edSel() { if (!$('#ed')) { document.removeEventListener('selectionchange', edSel); return; } const b = curBlock(); markSide(b?.dataset.id); if (acState && b !== acState.blk) closeAC(); }
+
+/* ---------- הצד: השלד ---------- */
+function renderSide() {
+  const side = $('#side'); if (!side || !P) return;
+  const sk = skeleton(), names = topicNames(), total = P.paras.reduce((a, p) => a + (p.t === 'p' ? pWords(p) : 0), 0);
+  const rep = new Map(names.map(n => [normName(n.name), n.n]));
+  side.innerHTML = `<div class="sk-hd"><b>השלד</b><span>${fmt(total)} מילים</span></div>
+    ${sk.length && sk.some(t => t.h) ? '' : `<p class="sk-help">כותבים בתוך הטקסט שורה שמתחילה ב־<b>#</b> והיא נעשית נושא; <b>##</b> – חוליה בתוך הנושא. אפשר גם בכפתורים שמעל הטקסט, או Ctrl+1 / Ctrl+2. כל מה שמתחת לשורה שייך לנושא עד השורה הבאה.</p>`}
+    <ol class="sk">${sk.map(t => {
+      const n = t.h ? rep.get(normName(t.name)) : 0;
+      return `<li class="${t.h ? '' : 'pre'}"><button class="sk-t" data-jump="${t.h ? t.h.id : t.paras[0]?.id || ''}"><span class="nm">${t.h ? esc(t.name || '(נושא בלי שם)') : 'לפני הנושא הראשון'}</span><span class="w">${fmt(t.w)}</span></button>${n > 1 ? `<button class="sk-rep" data-gather="${esc(t.name)}" title="הנושא מופיע ${n} פעמים – לחיצה מאספת את כל החומר">×${n}</button>` : ''}
+        ${t.kids.length ? `<ol>${t.kids.map(k => `<li><button class="sk-k" data-jump="${k.h.id}"><span class="nm">${esc(k.name || '(חוליה בלי שם)')}</span><span class="w">${fmt(k.w)}</span></button></li>`).join('')}</ol>` : ''}</li>`;
+    }).join('')}</ol>
+    ${names.length ? `<div class="sk-hd sk-hd2"><b>נושאים</b><span>לחיצה – כל החומר של הנושא במקום אחד</span></div>
+    <div class="sk-names">${names.map(n => `<button data-gather="${esc(n.name)}" class="${view.mode === 'topic' && normName(view.topic) === normName(n.name) ? 'on' : ''}">${esc(n.name)}${n.n > 1 ? ` <i>×${n.n}</i>` : ''}</button>`).join('')}</div>` : ''}
+    ${view.mode === 'topic' ? '<button class="btn sk-back" data-back>חזרה לטקסט</button>' : ''}`;
+  side.onclick = e => {
+    const j = e.target.closest('[data-jump]'), g = e.target.closest('[data-gather]');
+    if (e.target.closest('[data-back]')) return go('read');
+    if (g) return go('topic', g.dataset.gather);
+    if (j && j.dataset.jump) { if (view.mode !== 'read') go('read', null, j.dataset.jump); else jumpTo(j.dataset.jump); $('.proj').classList.remove('drawer'); }
+  };
+}
+function markSide(pid) {
+  if (!pid || !$('#side')) return;
+  let hid = null; for (const p of P.paras) { if (p.t === 'h' && p.lvl) hid = p.id; if (p.id === pid) break; }
+  $$('#side [data-jump]').forEach(b => b.classList.toggle('here', b.dataset.jump === hid));
+}
+function jumpTo(pid) {
+  const b = $(`#ed [data-id="${pid}"]`); if (!b) return;
+  b.scrollIntoView({ block: 'center' }); placeEnd(b); $('#ed').focus({ preventScroll: true }); placeEnd(b);
+  b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 1400);
+}
+
+/* ---------- איסוף: כל החומר של נושא אחד ---------- */
+function renderGather(name) {
+  const k = normName(name), parts = skeleton().filter(t => t.h && normName(t.name) === k);
+  const col = $('#col');
+  if (!parts.length) { view = { mode: 'read', topic: null }; return renderEditor(); }
+  const w = parts.reduce((a, t) => a + t.w, 0);
+  const para = p => `<div class="gp${p.q ? ' q' : ''}">${p.html}</div>`;
+  col.innerHTML = `<div class="gath"><div class="gath-hd"><h1>${esc(parts[0].name)}</h1><span>${parts.length > 1 ? `${parts.length} מקומות בשיעור · ` : ''}${fmt(w)} מילים</span><span class="sp"></span><button class="btn" data-back>חזרה לטקסט</button></div>
+    ${parts.map((t, i) => `<section class="gs"><div class="gs-hd">${parts.length > 1 ? `<b>מקום ${i + 1}</b>` : ''}<button class="lnk" data-jump="${t.h.id}">לערוך במקום בטקסט ←</button></div>
+      ${t.paras.map(para).join('')}
+      ${t.kids.map(kd => `<h3>${esc(kd.name)}</h3>${kd.paras.map(para).join('')}`).join('')}</section>`).join('')}
+    <p class="gath-note">כאן רק קוראים. העריכה נעשית בטקסט עצמו.</p></div>`;
+  col.onclick = e => { if (e.target.closest('[data-back]')) go('read'); const j = e.target.closest('[data-jump]'); if (j) go('read', null, j.dataset.jump); };
+}
+
+/* ---------- כרטיסי הניקוי בתוך העורך ---------- */
+function decorateCards() {
+  if (!HL || !P) return;
+  for (const k of ['ct', 'cc', 'co']) CSS.highlights.delete(k);
+  const gut = $('#gut'); if (gut) gut.innerHTML = '';
+  if (view.mode !== 'read' || !$('#ed')) return;
+  const R = { t: [], c: [], o: [] };
+  const by = {}; for (const c of openCards()) (by[c.pid] ||= []).push(c);
+  for (const [pid, cs] of Object.entries(by)) {
+    const el = $(`#ed [data-id="${pid}"]`); if (!el) continue;
+    const txt = el.textContent;
+    const dots = document.createElement('div'); dots.className = 'cdots'; dots.dataset.for = pid;
+    for (const c of cs) {
+      const ok = locate(c, txt);
+      if (ok && c.e > c.s) { const a = pointAt(el, c.s), b = pointAt(el, c.e), r = document.createRange(); try { r.setStart(a.node, a.off); r.setEnd(b.node, b.off); R[c.k].push(r); } catch {} }
+      dots.insertAdjacentHTML('beforeend', `<button class="cdot k${c.k}" data-pop data-card="${c.id}" title="${KIND[c.k]}" aria-label="${KIND[c.k]}"></button>`);
+    }
+    gut?.append(dots);
+  }
+  for (const k of ['t', 'c', 'o']) if (R[k].length) CSS.highlights.set('c' + k, new Highlight(...R[k]));
+  positionGut();
+}
+function positionGut() {
+  const gut = $('#gut'), col = $('#col'); if (!gut || !col) return;
+  const base = col.getBoundingClientRect().top;
+  for (const d of gut.children) { const b = $(`#ed [data-id="${d.dataset.for}"]`); if (b) d.style.top = (b.getBoundingClientRect().top - base + 6) + 'px'; }
+}
+addEventListener('resize', () => positionGut());
+
+/* ---------- ייצוא ---------- */
+function exportFlow() {
+  syncEd();
+  const D = docx, C = makeCommenter(), out = [];
+  out.push(new D.Paragraph({ style: 'Title', bidirectional: true, children: [new D.TextRun({ text: P.title, rightToLeft: true })] }));
+  for (const p of P.paras) {
+    const t = ptext(p), l = hLevel(t);
+    if (l) out.push(new D.Paragraph({ heading: l === 1 ? D.HeadingLevel.HEADING_1 : D.HeadingLevel.HEADING_2, bidirectional: true, children: [new D.TextRun({ text: hName(t), rightToLeft: true })] }));
+    else out.push(C.para(runsFromHtml(p.html), cardNotes(p), p.q ? { style: 'Source' } : {}));
+  }
+  exportDoc(out, C.comments, 'טקסט');
+}
+function exportSkeleton() {
+  syncEd();
+  const D = docx, C = makeCommenter(), out = [];
+  out.push(new D.Paragraph({ style: 'Title', bidirectional: true, children: [new D.TextRun({ text: P.title, rightToLeft: true })] }));
+  const body = p => out.push(C.para(runsFromHtml(p.html), cardNotes(p), p.q ? { style: 'Source' } : {}));
+  const sk = skeleton();
+  const pre = sk.filter(t => !t.h); pre.forEach(t => { t.paras.forEach(body); t.kids.forEach(k => { out.push(new D.Paragraph({ heading: D.HeadingLevel.HEADING_2, bidirectional: true, children: [new D.TextRun({ text: k.name, rightToLeft: true })] })); k.paras.forEach(body); }); });
+  for (const n of topicNames()) {
+    out.push(new D.Paragraph({ heading: D.HeadingLevel.HEADING_1, bidirectional: true, children: [new D.TextRun({ text: n.name, rightToLeft: true })] }));
+    const parts = sk.filter(t => t.h && normName(t.name) === normName(n.name));
+    parts.forEach((t, i) => {
+      if (i) out.push(new D.Paragraph({ bidirectional: true, alignment: D.AlignmentType.CENTER, children: [new D.TextRun({ text: '* * *', rightToLeft: true, color: '999999' })] }));
+      t.paras.forEach(body);
+      t.kids.forEach(k => { out.push(new D.Paragraph({ heading: D.HeadingLevel.HEADING_2, bidirectional: true, children: [new D.TextRun({ text: k.name, rightToLeft: true })] })); k.paras.forEach(body); });
+    });
+  }
+  exportDoc(out, C.comments, 'לפי השלד');
+}
+
+/* ---------- נתונים לכרטיס במסך הפתיחה ---------- */
+function projStats(p) {
+  let words = 0, under = 0, inTopic = false; const names = new Set();
+  for (const x of (p.paras || [])) {
+    if (x.del) continue;
+    const t = plain(x.html).replace(/\n/g, ' '), l = p.fmt === 2 ? hLevel(t) : (x.t === 'h' ? 1 : 0);
+    if (l) { if (l === 1) { inTopic = true; names.add(normName(hName(t))); } continue; }
+    const n = t.trim().split(/\s+/).filter(Boolean).length; words += n; if (inTopic || (x.a || []).length) under += n;
+  }
+  return { words, paras: 0, topics: p.fmt === 2 ? names.size : (p.topics || []).length, heads: 0, pct: words ? Math.round(under / words * 100) : 0 };
+}
+
+/* ---------- שמירה לפני יציאה ---------- */
+const _flush0 = flush;
+flush = function () { try { syncEd(); } catch {} return _flush0(); };

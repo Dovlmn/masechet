@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-10.44';
+const BUILD = '2026-12-10.45';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -427,9 +427,9 @@ async function home() {
           <div class="hm-ctop"><h3>${esc(p.title)}</h3><button class="ib" data-pop data-more="${p.id}" aria-label="אפשרויות">${ic('more')}</button></div>
           <div class="hm-meta"><span>${fmt(s.words)} מילים</span><span>${s.topics ? s.topics + ' נושאים' : 'בלי נושאים עדיין'}</span>${s.heads ? `<span>${s.heads} כותרות</span>` : ''}</div>
           <div class="hm-prog"><i style="width:${s.pct}%"></i></div>
-          <div class="hm-foot"><span>${s.pct}% ממופה</span><span>${ago(p.updated)}</span></div>
+          <div class="hm-foot"><span>${s.pct}% תחת נושא</span><span>${ago(p.updated)}</span></div>
         </article>`; }).join('')}</div>`
-      : `<div class="hm-empty"><h2>מתחילים בשיעור הראשון</h2><p>מעלים קובץ Word או מדביקים תמלול, קוראים, ומשייכים פסקאות לנושאים.</p></div>`}
+      : `<div class="hm-empty"><h2>מתחילים בשיעור הראשון</h2><p>מעלים קובץ Word או מדביקים תמלול, עורכים, וכותבים בתוך הטקסט שורות נושא (#) – והשלד נבנה מהן.</p></div>`}
     </section>
     <footer class="hm-bottom">
       <div class="hm-tools">
@@ -437,7 +437,6 @@ async function home() {
         <button class="hm-link" id="htm">בנק מונחים</button>
         <button class="hm-link" id="hb">גיבוי של הכול</button>
         <label class="hm-link">שחזור מגיבוי<input type="file" id="hr" accept=".json,application/json" hidden></label>
-        <a class="hm-link" href="ipad/">גרסת האייפד</a>
       </div>
       <p>${persisted ? 'האחסון במכשיר מוגן' : 'מומלץ להתקין את מסכת כדי שהאחסון במכשיר יהיה מוגן'} · <span id="homesync">${syncLine()}</span> · גיבוי אחרון: ${lb ? new Date(lb).toLocaleDateString('he-IL') : 'עדיין לא'} · גרסה ${BUILD}</p>
       <button id="hs" hidden></button>
@@ -1507,6 +1506,7 @@ function docShell(children, comments) {
     styles: {
       default: { document: { run: { font: rFont, size: 24, sizeComplexScript: 24, rightToLeft: true }, paragraph: { bidirectional: true, spacing: { line: 360, after: 160 } } } },
       paragraphStyles: [hstyle('Heading1', 'heading 1', 34, 360), hstyle('Heading2', 'heading 2', 28, 280), hstyle('Heading3', 'heading 3', 25, 200),
+        { id: 'Source', name: 'מקור', basedOn: 'Normal', next: 'Normal', quickFormat: true, paragraph: { bidirectional: true, indent: { start: 720 } } },
         { id: 'Title', name: 'Title', basedOn: 'Normal', next: 'Normal', run: { font: rFont, size: 44, sizeComplexScript: 44, bold: true, boldComplexScript: true }, paragraph: { bidirectional: true, spacing: { after: 300 } } }],
     },
     sections: [{ properties: { page: { margin: { top: 1300, bottom: 1300, left: 1300, right: 1300 } } }, children }],
@@ -1566,7 +1566,7 @@ function exportFlow() {
 /* ---------- boot ---------- */
 (async function boot() {
   if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r));
-  if ((typeof CLEAN_V === 'undefined' || CLEAN_V !== BUILD) && !sessionStorage.getItem('mHeal' + BUILD)) {   // קובץ ישן מהמטמון – מנקים ומרעננים פעם אחת
+  if ((typeof CLEAN_V === 'undefined' || CLEAN_V !== BUILD || typeof EDITOR_V === 'undefined' || EDITOR_V !== BUILD) && !sessionStorage.getItem('mHeal' + BUILD)) {   // קובץ ישן מהמטמון – מנקים ומרעננים פעם אחת
     sessionStorage.setItem('mHeal' + BUILD, 1);
     try { for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope.includes('/masechet/')) await r.unregister(); for (const k of await caches.keys()) if (k.startsWith('masechet-')) await caches.delete(k); } catch {}
     location.reload(); return;

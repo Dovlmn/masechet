@@ -1,6 +1,6 @@
 /* מסכת – ניקוי תמלול גולמי עם Claude, כרטיסי הכרעה ובנק מונחים */
 'use strict';
-const CLEAN_V = '2026-12-10.44';
+const CLEAN_V = '2026-12-10.45';
 
 const AI_MODELS = { sonnet: { id: 'claude-sonnet-5-5', name: 'Sonnet – מהיר וחסכוני', price: [2, 10, 2.5, 0.2] }, opus: { id: 'claude-opus-5-5', name: 'Opus – מדויק יותר, כפול במחיר', price: [4, 20, 5, 0.4] } };
 const CHUNK_WORDS = 1300, CONC = 3;
@@ -386,7 +386,7 @@ function cardHTML(c) {
 function openCard(cid, anchor) {
   const c = P.cards.find(x => x.id === cid); if (!c) return;
   const row = $(`#col .para[data-id="${c.pid}"]`);
-  if (!anchor) { if (row && !isVisible(row)) row.scrollIntoView({ block: 'center' }); anchor = row?.querySelector(`[data-card="${cid}"]`) || row?.querySelector('.txt'); }
+  if (!anchor) { if (row && !isVisible(row)) row.scrollIntoView({ block: 'center' }); if (typeof positionGut === 'function') positionGut(); anchor = document.querySelector(`[data-card="${cid}"]`) || row?.querySelector('.txt') || row; }
   if (!anchor) return;
   const pop = openPop(anchor, cardHTML(c));
   const inp = $('.cmod input', pop); let mode = null;
