@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-10.56';
+const EDITOR_V = '2026-12-10.57';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -364,7 +364,8 @@ function renderSide() {
   const side = $('#side'); if (!side || !P) return;
   const sk = skeleton(), names = topicNames(), total = P.paras.reduce((a, p) => a + (p.t === 'p' ? pWords(p) : 0), 0);
   const rep = new Map(names.map(n => [normName(n.name), n.n]));
-  side.innerHTML = `<div class="sk-hd"><b>השלד</b><span>${fmt(total)} מילים</span></div>
+  side.innerHTML = `<div class="prog" id="prog" title="איפה אתה בשיעור"><div class="prog-l"><b id="progp">0%</b><span id="progw"></span></div><div class="prog-bar"><i id="progi"></i><span id="progm"></span></div></div>
+    <div class="sk-hd"><b>השלד</b><span>${fmt(total)} מילים</span></div>
     ${sk.length && sk.some(t => t.h) ? '' : `<p class="sk-help">כותבים בתוך הטקסט שורה שמתחילה ב־<b>#</b> והיא נעשית נושא; <b>##</b> – חוליה בתוך הנושא. אפשר גם בכפתורים שמעל הטקסט, או Ctrl+1 / Ctrl+2. כל מה שמתחת לשורה שייך לנושא עד השורה הבאה.</p>`}
     <ol class="sk">${sk.map(t => {
       const n = t.h ? rep.get(normName(t.name)) : 0;
@@ -374,6 +375,12 @@ function renderSide() {
     ${names.length ? `<div class="sk-hd sk-hd2"><b>נושאים</b><span>לחיצה – כל החומר של הנושא במקום אחד</span></div>
     <div class="sk-names">${names.map(n => `<button data-gather="${esc(n.name)}" class="${view.mode === 'topic' && normName(view.topic) === normName(n.name) ? 'on' : ''}">${esc(n.name)}${n.n > 1 ? ` <i>×${n.n}</i>` : ''}</button>`).join('')}</div>` : ''}
     ${view.mode === 'topic' ? '<button class="btn sk-back" data-back>חזרה לטקסט</button>' : ''}`;
+  updProg(progPid || scrollPid());
+  $('#prog', side).onclick = e => {                                  // לחיצה על הסרגל – קפיצה לאותו מקום בשיעור
+    const r = $('.prog-bar', side).getBoundingClientRect(); const f = Math.max(0, Math.min(1, (r.right - e.clientX) / r.width));
+    let total = 0; for (const p of P.paras) if (p.t === 'p') total += pWords(p);
+    let acc = 0; for (const p of P.paras) { if (p.t !== 'p') continue; acc += pWords(p); if (acc >= f * total) { if (view.mode !== 'read') go('read', null, p.id); else jumpTo(p.id); updProg(p.id); break; } }
+  };
   side.onclick = e => {
     const j = e.target.closest('[data-jump]'), g = e.target.closest('[data-gather]');
     if (e.target.closest('[data-back]')) return go('read');
@@ -381,7 +388,27 @@ function renderSide() {
     if (j && j.dataset.jump) { if (view.mode !== 'read') go('read', null, j.dataset.jump); else jumpTo(j.dataset.jump); $('.proj').classList.remove('drawer'); }
   };
 }
+let progPid = null;
+function updProg(pid) {                                             // התקדמות: כמה מהשיעור לפני המקום שבו אתה עומד
+  if (!P || !$('#progi')) return;
+  pid ||= progPid; progPid = pid;
+  let before = 0, total = 0, seen = false;
+  for (const p of P.paras) { if (p.t !== 'p') continue; const w = pWords(p); if (p.id === pid) seen = true; if (!seen) before += w; total += w; }
+  if (!pid) before = 0;
+  const pct = total ? Math.round(before / total * 100) : 0;
+  $('#progi').style.width = pct + '%'; $('#progp').textContent = pct + '%';
+  $('#progw').textContent = `${fmt(before)} מתוך ${fmt(total)} מילים`;
+  const m = $('#progm'); if (m) m.innerHTML = skeleton().filter(t => t.h).map(t => { let b = 0; for (const p of P.paras) { if (p.id === t.h.id) break; if (p.t === 'p') b += pWords(p); } return `<u style="inset-inline-start:${total ? b / total * 100 : 0}%"></u>`; }).join('');
+}
+function scrollPid() {
+  const m = $('#main')?.getBoundingClientRect(); if (!m) return null;
+  const y = m.top + m.height * 0.35;
+  for (const b of $$('#ed > p')) { const r = b.getBoundingClientRect(); if (r.bottom > y) return b.dataset.id; }
+  return null;
+}
+document.addEventListener('scroll', e => { if (e.target.id === 'main' && $('#ed') && document.activeElement !== $('#ed')) { clearTimeout(updProg.t); updProg.t = setTimeout(() => updProg(scrollPid()), 120); } }, true);
 function markSide(pid) {
+  updProg(pid);
   if (!pid || !$('#side')) return;
   let hid = null; for (const p of P.paras) { if (p.t === 'h' && p.lvl) hid = p.id; if (p.id === pid) break; }
   $$('#side [data-jump]').forEach(b => b.classList.toggle('here', b.dataset.jump === hid));

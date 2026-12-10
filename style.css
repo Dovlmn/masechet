@@ -539,3 +539,11 @@ li.pre .nm{font-weight:400!important;font-style:italic;color:var(--mute)}
 
 .ed p.q{padding-left:0!important;margin-left:0!important;border-left:0!important}
 ::highlight(fn){color:var(--mute);background-color:color-mix(in srgb,var(--accent) 9%,transparent)}
+/* סרגל התקדמות */
+.prog{padding:6px 8px 14px;margin-bottom:8px;border-bottom:1px solid var(--line);cursor:pointer}
+.prog-l{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.prog-l b{font-size:18px;color:var(--accent)}
+.prog-l span{font-size:12px;color:var(--mute)}
+.prog-bar{position:relative;height:8px;background:var(--line);border-radius:5px;overflow:visible}
+.prog-bar i{position:absolute;inset-block:0;inset-inline-start:0;background:var(--accent);border-radius:5px;transition:width .25s}
+.prog-bar u{position:absolute;top:-3px;width:2px;height:14px;background:var(--ink2);opacity:.35;border-radius:1px}
