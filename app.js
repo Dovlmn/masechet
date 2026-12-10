@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-08.43';
+const BUILD = '2026-12-10.44';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -985,7 +985,13 @@ function bindParas(root, structural) {
   $$('.txt', root).forEach(el => {
     const pid = el.closest('[data-id]').dataset.id;
     el.addEventListener('input', () => { const p = para(pid); p.html = clean(el.innerHTML); save(); sideSoon(); });
-    el.addEventListener('focus', () => { if (structural && activePid !== pid) setActive(pid, false); });
+    el.addEventListener('focus', () => { el._orig = para(pid)?.html; if (structural && activePid !== pid) setActive(pid, false); });
+    el.addEventListener('blur', () => setTimeout(() => {                 // מחקת את כל הטקסט = מחקת את הפסקה
+      const p = para(pid); if (!p || p.del || plain(p.html).trim() || document.activeElement === el) return;
+      const orig = el._orig && plain(el._orig).trim() ? el._orig : null;
+      p.del = true; if (orig) p.html = orig; save(); render();
+      toast('הפסקה נמחקה', () => { p.del = false; save(); render(); });
+    }));
     el.addEventListener('paste', e => { e.preventDefault(); const t = e.clipboardData.getData('text/plain'); document.execCommand('insertText', false, t.replace(/\r?\n+/g, ' ')); });
     el.addEventListener('keydown', e => {
       if ((e.ctrlKey || e.metaKey) && ['b', 'i', 'u'].includes(e.key.toLowerCase())) return;
