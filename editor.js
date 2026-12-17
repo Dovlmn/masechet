@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-10.57';
+const EDITOR_V = '2026-12-17.58';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -187,18 +187,20 @@ function renderEditor() {
       <button data-q title="סימון הפסקה כמקור (ציטוט)">מקור</button>
       <button data-qs class="ico" data-pop title="הגדרת סגנון מקור" aria-label="הגדרת סגנון מקור">⚙</button>
       <span class="sp"></span><span class="edwc" id="edwc"></span>
+      <button data-find class="ico" title="חיפוש (Ctrl+F)" aria-label="חיפוש"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" stroke="currentColor" stroke-width="2" fill="none"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <button data-bg class="ico bgbtn" data-pop title="רקע" aria-label="רקע"><span class="sw" id="bgsw"></span></button>
       <button data-font class="ico fontbtn" data-pop title="גופן" aria-label="גופן"><span id="fontnm"></span> ▾</button>
       <button data-just class="ico${edPref.just ? ' on' : ''}" title="יישור לשני הצדדים" aria-label="יישור לשני הצדדים"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h16M4 18h16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
       <button data-fs="-1" class="ico" title="הקטנת הטקסט" aria-label="הקטנת הטקסט">א<small>−</small></button>
       <button data-fs="1" class="ico" title="הגדלת הטקסט" aria-label="הגדלת הטקסט">א<small>+</small></button>
     </div>
+    <div class="findbar" id="findbar" hidden><input id="fq" type="text" placeholder="חיפוש בטקסט" autocomplete="off" spellcheck="false"><span class="fcnt" id="fcnt"></span><button data-fp class="ico" title="הקודם (Shift+Enter)" aria-label="הקודם">▲</button><button data-fn class="ico" title="הבא (Enter)" aria-label="הבא">▼</button><button data-fx class="ico" title="סגירה (Esc)" aria-label="סגירת החיפוש">✕</button></div>
     <div id="ed" class="ed" contenteditable="true" dir="rtl" spellcheck="false">${P.paras.filter(p => !p.del).map(blockHTML).join('') || '<p class="para"><br></p>'}</div>
     <div id="gut" class="gut"></div>`;
   edSig = P.paras.filter(p => !p.del).map(p => p.id + '\u0001' + p.html + (p.q ? 'q' : '')).join('\u0002');
   const ed = $('#ed');
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch {}
-  ed.addEventListener('input', () => { tidyBlocks(); clearTimeout(edT); edT = setTimeout(() => { syncEd(); renderSide(); clBar(); decorateCards(); markNotes(); }, 300); autocomplete(); });
+  ed.addEventListener('input', () => { tidyBlocks(); clearTimeout(edT); edT = setTimeout(() => { syncEd(); renderSide(); clBar(); decorateCards(); markNotes(); if (FS.open) findRun(false); }, 300); autocomplete(); });
   ed.addEventListener('keydown', edKey);
   ed.addEventListener('paste', edPaste);
   ed.addEventListener('blur', () => { setTimeout(() => { if (!$('#ac')?.matches(':hover')) closeAC(); }, 150); syncEd(); });
@@ -206,6 +208,10 @@ function renderEditor() {
   $$('#edbar button').forEach(b => b.addEventListener('mousedown', e => e.preventDefault()));
   $('#edbar').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.find != null) { openFind(); return; }
+    if (b.dataset.fp != null) { findStep(-1); return; }
+    if (b.dataset.fn != null) { findStep(1); return; }
+    if (b.dataset.fx != null) { closeFind(); return; }
     if (b.dataset.font != null) { fontMenu(b); return; }
     if (b.dataset.bg != null) { bgMenu(b); return; }
     if (b.dataset.qs != null) { srcMenu(b); return; }
@@ -218,6 +224,68 @@ function renderEditor() {
   ed.addEventListener('scroll', positionGut);
   applyPref();
   wcLine(); clBar(); decorateCards(); markNotes();
+  const fq = $('#fq');
+  fq.oninput = () => { clearTimeout(FS.t); FS.t = setTimeout(() => { FS.q = fq.value; findRun(true); }, 120); };
+  fq.onkeydown = e => { e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); findStep(e.shiftKey ? -1 : 1); }
+    if (e.key === 'Escape') { e.preventDefault(); closeFind(true); } };
+  if (FS.open) { $('#findbar').hidden = false; fq.value = FS.q; findRun(false); }
+}
+
+/* ---------- חיפוש בטקסט (Ctrl+F) – בלי תלות בניקוד ובטעמים ---------- */
+const FS = { open: false, q: '', hits: [], i: -1, t: null };
+const NIK = /[\u0591-\u05C7]/;                                         // ניקוד, טעמים, מקף עליון וכו'
+function normFind(t) {                                              // טקסט בלי ניקוד + מפה למיקום המקורי
+  let out = '', map = [];
+  for (let i = 0; i < t.length; i++) { let c = t[i]; if (c === '\u05BE') c = '-'; else if (c === '\u05F4') c = '"'; else if (c === '\u05F3') c = "'"; else if (NIK.test(c)) continue; out += c; map.push(i); }
+  map.push(t.length); return { out: out.toLowerCase(), map };
+}
+function openFind() {
+  if (view.mode !== 'read') go('read');
+  FS.open = true; const bar = $('#findbar'); if (!bar) return; bar.hidden = false;
+  const sel = String(getSelection() || '').trim(); const fq = $('#fq');
+  if (sel && sel.length < 80 && !sel.includes('\n')) { fq.value = sel; FS.q = sel; }
+  fq.focus(); fq.select(); findRun(true);
+}
+function closeFind(back) {
+  FS.open = false; FS.hits = []; FS.i = -1; if (HL) { CSS.highlights.delete('fh'); CSS.highlights.delete('fh1'); }
+  const bar = $('#findbar'); if (bar) bar.hidden = true;
+  if (back) $('#ed')?.focus({ preventScroll: true });
+}
+function findRun(jump) {                                            // מחשב את כל ההופעות ומסמן
+  const ed = $('#ed'), q = normFind(FS.q.trim()).out; FS.hits = [];
+  if (ed && q) for (const b of ed.children) {
+    const n = normFind(b.textContent); let k = n.out.indexOf(q);
+    while (k >= 0) {
+      const a = pointAt(b, n.map[k]), z = pointAt(b, n.map[k + q.length - 1] + 1), r = document.createRange();
+      try { r.setStart(a.node, a.off); r.setEnd(z.node, z.off); FS.hits.push(r); } catch {}
+      k = n.out.indexOf(q, k + q.length);
+    }
+  }
+  if (jump) {                                                       // ההופעה הראשונה אחרי מקום הסמן / המסך
+    const top = $('#main').getBoundingClientRect().top + 60;
+    FS.i = FS.hits.findIndex(r => r.getBoundingClientRect().top >= top); if (FS.i < 0) FS.i = FS.hits.length ? 0 : -1;
+  } else if (FS.i >= FS.hits.length) FS.i = FS.hits.length - 1;
+  findPaint(jump);
+}
+function findStep(d) {
+  if (!FS.hits.length) { findRun(true); if (!FS.hits.length) return; }
+  FS.i = (FS.i + d + FS.hits.length) % FS.hits.length; findPaint(true);
+}
+function findPaint(scroll) {
+  const c = $('#fcnt'), n = FS.hits.length;
+  if (c) c.textContent = !FS.q.trim() ? '' : n ? `${FS.i + 1} מתוך ${n}` : 'לא נמצא';
+  $('#findbar')?.classList.toggle('none', !!FS.q.trim() && !n);
+  if (!HL) return;
+  CSS.highlights.delete('fh'); CSS.highlights.delete('fh1');
+  if (!n) return;
+  CSS.highlights.set('fh', new Highlight(...FS.hits));
+  const r = FS.hits[FS.i]; if (!r) return;
+  CSS.highlights.set('fh1', new Highlight(r));
+  if (scroll) {
+    const m = $('#main'), rb = r.getBoundingClientRect(), mb = m.getBoundingClientRect();
+    if (rb.top < mb.top + 110 || rb.bottom > mb.bottom - 40) m.scrollTop += rb.top - mb.top - mb.height / 2.5;
+  }
 }
 function markNotes() {                                              // [טקסט בסוגריים מרובעים] = הערת שוליים ב־Word
   if (!HL) return; const ed = $('#ed'); if (!ed) return CSS.highlights.delete('fn');
@@ -288,7 +356,12 @@ function setHeading(blk, lvl) {
   const a = pointAt(blk, pos), r = document.createRange(); r.setStart(a.node, a.off); r.collapse(true); s.removeAllRanges(); s.addRange(r);
   syncEd(); renderSide(); if (lvl && cur !== lvl) autocomplete();
 }
+document.addEventListener('keydown', e => {                         // Ctrl+F פותח את החיפוש של מסכת במקום של הדפדפן
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'f' || e.key === 'F' || e.code === 'KeyF') && $('.ed2')) { e.preventDefault(); openFind(); }
+  else if (e.key === 'F3' && $('.ed2') && FS.open) { e.preventDefault(); findStep(e.shiftKey ? -1 : 1); }
+});
 function edKey(e) {
+  if (e.key === 'Escape' && FS.open) { closeFind(); return; }
   if (acState && $('#ac')) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); acState.i = (acState.i + (e.key === 'ArrowDown' ? 1 : -1) + acState.list.length) % acState.list.length; drawAC(); return; }
     if ((e.key === 'Enter' || e.key === 'Tab') && acState.i >= 0) { e.preventDefault(); chooseAC(acState.list[acState.i]); return; }
