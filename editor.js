@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-23.61';
+const EDITOR_V = '2026-12-23.62';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -152,12 +152,14 @@ function renderDraft() {
   const box = $('#draft'); if (!box || !P) return;
   const has = draftParas().length;
   box.innerHTML = `<div class="dbar"><b>טיוטה</b><span class="dwc" id="dwc"></span><span class="sp"></span>
-      <button id="dimp" title="העתקת הטקסט של השיעור לטיוטה, בלי סימני # ובלי שלד">${has ? 'ייבוא מחדש מהשיעור' : 'ייבוא מהשיעור'}</button></div>
+      <button id="dimp" title="העתקת הטקסט של השיעור לטיוטה, עם שורות הנושאים">${has ? 'ייבוא מחדש מהשיעור' : 'ייבוא מהשיעור'}</button></div>
     <div class="dcol" id="dcol">${has ? '' : '<div class="dempty">הטיוטה ריקה. אפשר לכתוב כאן חופשי, או ללחוץ "ייבוא מהשיעור" כדי להתחיל מהטקסט הקיים.</div>'}
-      <div id="dr" class="ed dr" contenteditable="true" dir="rtl" spellcheck="false">${draftParas().map(d => `<p class="${d.k === 'h' ? 'dh' : d.k === 'q' ? 'q' : ''}">${d.html || '<br>'}</p>`).join('') || '<p><br></p>'}</div></div>`;
+      <div id="dr" class="ed dr" contenteditable="true" dir="rtl" spellcheck="false">${draftParas().map(d => `<p class="${d.k === 'q' ? 'q' : ''}">${d.html || '<br>'}</p>`).join('') || '<p><br></p>'}</div></div>`;
   applyPref();
   const dr = $('#dr'); let t = null;
-  dr.addEventListener('input', () => { clearTimeout(t); t = setTimeout(syncDraft, 300); $('.dempty')?.remove(); });
+  const mark = () => { for (const b of dr.children) { const l = hLevel(b.textContent); b.classList.toggle('dh', l === 1); b.classList.toggle('dh2', l === 2); } };
+  mark();
+  dr.addEventListener('input', () => { mark(); clearTimeout(t); t = setTimeout(syncDraft, 300); $('.dempty')?.remove(); });
   dr.addEventListener('blur', syncDraft);
   dr.addEventListener('paste', edPaste);
   dr.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) { e.preventDefault(); wordNav(e.key, e.shiftKey); } });
@@ -166,7 +168,7 @@ function renderDraft() {
 }
 function syncDraft() {
   const dr = $('#dr'); if (!dr || !P) return;
-  const paras = [...dr.children].map(b => ({ html: b.innerHTML === '<br>' ? '' : b.innerHTML, k: b.classList.contains('dh') ? 'h' : b.classList.contains('q') ? 'q' : '' }));
+  const paras = [...dr.children].map(b => ({ html: b.innerHTML === '<br>' ? '' : b.innerHTML, k: b.classList.contains('dh') || b.classList.contains('dh2') ? 'h' : b.classList.contains('q') ? 'q' : '' }));
   while (paras.length && !plain(paras[paras.length - 1].html).trim()) paras.pop();
   const sig = JSON.stringify(paras);
   if (sig === JSON.stringify(draftParas())) return;
@@ -178,7 +180,7 @@ function importDraft() {
   const prev = P.draft ? clone(P.draft) : null;
   const paras = P.paras.filter(p => !p.del && plain(p.html).trim()).map(p => {
     const l = hLevel(ptext(p));
-    return l ? { html: p.html.replace(/^(\s|&nbsp;)*#{1,6}(\s|&nbsp;)*/, ''), k: 'h' } : { html: p.html, k: p.q ? 'q' : '' };
+    return l ? { html: p.html, k: 'h' } : { html: p.html, k: p.q ? 'q' : '' };
   });
   P.draft = { paras, t: Date.now() }; save(); renderDraft();
   if (prev && prev.paras && prev.paras.length) toast('הטיוטה הוחלפה בטקסט של השיעור', () => { P.draft = prev; save(); renderDraft(); });

@@ -595,3 +595,5 @@ li.pre .nm{font-weight:400!important;font-style:italic;color:var(--mute)}
 }
 .proj>.side,.proj>.scrim{order:1}.proj>.draft{order:2}.proj>.splitter{order:3}.proj>.main{order:4}
 .proj.pm-both .edbar{flex-wrap:wrap}
+.ed.dr p.dh{font-family:var(--sans);font-size:calc(var(--edfs) * 1.05);font-weight:700;line-height:1.4;color:var(--accent);margin:1.6em 0 .5em;padding:6px 12px;background:var(--accent-bg);border-radius:8px;text-align:start!important}
+.ed.dr p.dh2{font-weight:700;color:var(--accent);border-right:3px solid var(--accent);padding-right:12px;text-align:start!important}
