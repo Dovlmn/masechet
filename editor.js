@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-23.60';
+const EDITOR_V = '2026-12-23.61';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -78,7 +78,7 @@ async function openProject2(id) {
       <div class="title" id="pt" contenteditable="plaintext-only" spellcheck="false"></div>
       <span class="sp"></span>
       <button id="syncbtn" class="ib" title="סנכרון" aria-label="סנכרון"><span id="syncst" class="syncst ${Sync.key ? Sync.state : 'off'}" title="${SYNC_LABEL[Sync.key ? Sync.state : 'off']}"></span></button>
-      <div class="seg panes" id="panes" role="group" aria-label="חלונות"><button data-m="src">מקור</button><button data-m="both" class="pboth">שניהם</button><button data-m="draft">טיוטה</button></div>
+      <div class="seg panes" id="panes" role="group" aria-label="חלונות"><button data-m="draft">טיוטה</button><button data-m="both" class="pboth">שניהם</button><button data-m="src">מקור</button></div>
       <button class="ib" id="px" data-pop aria-label="ייצוא">${ic('down')}</button>
     </div>
     <aside class="side" id="side"></aside><div class="scrim" id="scrim"></div>
@@ -128,10 +128,10 @@ function initPanes() {
     e.preventDefault(); sp.setPointerCapture(e.pointerId); proj.classList.add('resizing');
     const mr = $('#main').getBoundingClientRect(), dr = $('#draft').getBoundingClientRect();
     const left = Math.min(mr.left, dr.left), right = Math.max(mr.right, dr.right), tot = right - left;
-    sp.onpointermove = ev => { panes.w = Math.max(.15, Math.min(.85, (ev.clientX - left) / tot)); layoutPanes(); };
+    sp.onpointermove = ev => { panes.w = Math.max(.15, Math.min(.85, (right - ev.clientX) / tot)); layoutPanes(); };
     sp.onpointerup = sp.onpointercancel = () => { sp.onpointermove = null; proj.classList.remove('resizing'); LS.set('paneW', panes.w); positionGut?.(); };
   };
-  sp.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); panes.w = Math.max(.15, Math.min(.85, panes.w + (e.key === 'ArrowLeft' ? -.03 : .03))); layoutPanes(); LS.set('paneW', panes.w); } };
+  sp.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); panes.w = Math.max(.15, Math.min(.85, panes.w + (e.key === 'ArrowLeft' ? .03 : -.03))); layoutPanes(); LS.set('paneW', panes.w); } };
   setPanes(panes.m, true);
 }
 function setPanes(m, quiet) {
@@ -142,9 +142,9 @@ function setPanes(m, quiet) {
   if (m !== 'src') { renderDraft(); if (!quiet && m === 'draft') $('#dr')?.focus(); }
   if (!quiet) positionGut?.();
 }
-function layoutPanes() {                                           // הטיוטה משמאל (בעברית: אחרי המקור)
+function layoutPanes() {                                           // הטיוטה מימין, בין השלד למקור
   const proj = $('.proj'); if (!proj) return;
-  proj.style.gridTemplateColumns = panes.m === 'both' && innerWidth > 640 ? `${document.body.classList.contains('tab') ? '' : 'var(--side) '}minmax(0,${(1 - panes.w).toFixed(3)}fr) 7px minmax(0,${panes.w.toFixed(3)}fr)` : '';
+  proj.style.gridTemplateColumns = panes.m === 'both' && innerWidth > 640 ? `${document.body.classList.contains('tab') ? '' : 'var(--side) '}minmax(0,${panes.w.toFixed(3)}fr) 7px minmax(0,${(1 - panes.w).toFixed(3)}fr)` : '';
 }
 addEventListener('resize', () => { if ($('.ed2')) layoutPanes(); });
 function draftParas() { return (P.draft && P.draft.paras) || []; }

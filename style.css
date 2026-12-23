@@ -593,3 +593,5 @@ li.pre .nm{font-weight:400!important;font-style:italic;color:var(--mute)}
   .proj.pm-both .draft,.proj.pm-draft .draft{grid-row:2}
   .dbar{margin:0 14px 14px}.dcol{padding:0 14px 120px}
 }
+.proj>.side,.proj>.scrim{order:1}.proj>.draft{order:2}.proj>.splitter{order:3}.proj>.main{order:4}
+.proj.pm-both .edbar{flex-wrap:wrap}
