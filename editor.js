@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-23.63';
+const EDITOR_V = '2026-12-23.64';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -456,7 +456,7 @@ function wordNav(key, extend) {
     else { skipSpaces(s, how, false); s.modify(how, 'backward', 'word'); }
     return;
   }
-  const ed = $('#ed'), blocks = [...ed.children];
+  const ed = $('#dr')?.contains(s.focusNode) ? $('#dr') : $('#ed'), blocks = [...ed.children];
   let b = s.focusNode; while (b && b.parentNode !== ed) b = b.parentNode; if (!b) return;
   const i = blocks.indexOf(b), off = offsetIn(b, s.focusNode, s.focusOffset);
   let target;
@@ -465,7 +465,7 @@ function wordNav(key, extend) {
   const pos = (key === 'ArrowDown' && !blocks[i + 1]) ? b.textContent.length : 0;
   const a = pointAt(target, pos);
   if (extend) s.extend(a.node, a.off); else s.collapse(a.node, a.off);
-  const r = target.getBoundingClientRect(), m = $('#main').getBoundingClientRect();
+  const r = target.getBoundingClientRect(), m = (ed.id === 'dr' ? $('#draft') : $('#main')).getBoundingClientRect();
   if (r.top < m.top + 70 || r.top > m.bottom - 60) target.scrollIntoView({ block: 'center' });
 }
 function skipSpaces(s, how, fwd) {                                  // אחרי מילה – לתחילת המילה הבאה, כמו ב־Word
