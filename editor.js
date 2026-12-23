@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-23.62';
+const EDITOR_V = '2026-12-23.63';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -94,9 +94,9 @@ async function openProject2(id) {
   $('#pd').onclick = () => $('.proj').classList.add('drawer');
   $('#scrim').onclick = () => $('.proj').classList.remove('drawer');
   $('#px').onclick = () => {
-    const pop = openPop($('#px'), `<div class="menu"><button data-a="fl">Word – הטקסט כמו שהוא, עם הכותרות</button><button data-a="sk">Word – לפי השלד (כל נושא עם כל החומר שלו)</button><button data-a="bk">גיבוי השיעור (קובץ)</button><hr><button data-a="tm">בנק מונחים</button>${P.cl ? '<button data-a="raw">התמלול הגולמי</button><button data-a="rawdl">הורדת התמלול הגולמי</button>' : ''}</div>`);
+    const pop = openPop($('#px'), `<div class="menu"><button data-a="fl">Word – הטקסט כמו שהוא, עם הכותרות</button><button data-a="sk">Word – לפי השלד (כל נושא עם כל החומר שלו)</button>${draftParas().length ? '<button data-a="dr">Word – הטיוטה</button>' : ''}<button data-a="bk">גיבוי השיעור (קובץ)</button><hr><button data-a="tm">בנק מונחים</button>${P.cl ? '<button data-a="raw">התמלול הגולמי</button><button data-a="rawdl">הורדת התמלול הגולמי</button>' : ''}</div>`);
     pop.onclick = e => { const a = e.target.closest('button')?.dataset.a; closePop(); syncEd();
-      if (a === 'sk') exportSkeleton(); if (a === 'fl') exportFlow(); if (a === 'tm') termsDialog(); if (a === 'raw') rawView(null);
+      if (a === 'sk') exportSkeleton(); if (a === 'dr') exportDraft(); if (a === 'fl') exportFlow(); if (a === 'tm') termsDialog(); if (a === 'raw') rawView(null);
       if (a === 'rawdl') download(new Blob([P.raw || ''], { type: 'text/plain;charset=utf-8' }), `${P.title} – תמלול גולמי.txt`);
       if (a === 'bk') { download(new Blob([JSON.stringify({ app: 'masechet', v: APP_VERSION, projects: [P] })], { type: 'application/json' }), `${P.title}-גיבוי-${stamp()}.json`); localStorage.setItem('masechet.lastBackup', Date.now()); } };
   };
@@ -152,7 +152,7 @@ function renderDraft() {
   const box = $('#draft'); if (!box || !P) return;
   const has = draftParas().length;
   box.innerHTML = `<div class="dbar"><b>טיוטה</b><span class="dwc" id="dwc"></span><span class="sp"></span>
-      <button id="dimp" title="העתקת הטקסט של השיעור לטיוטה, עם שורות הנושאים">${has ? 'ייבוא מחדש מהשיעור' : 'ייבוא מהשיעור'}</button></div>
+      ${has ? '<button id="dexp" title="ייצוא הטיוטה לקובץ Word">Word</button>' : ''}<button id="dimp" title="העתקת הטקסט של השיעור לטיוטה, עם שורות הנושאים">${has ? 'ייבוא מחדש מהשיעור' : 'ייבוא מהשיעור'}</button></div>
     <div class="dcol" id="dcol">${has ? '' : '<div class="dempty">הטיוטה ריקה. אפשר לכתוב כאן חופשי, או ללחוץ "ייבוא מהשיעור" כדי להתחיל מהטקסט הקיים.</div>'}
       <div id="dr" class="ed dr" contenteditable="true" dir="rtl" spellcheck="false">${draftParas().map(d => `<p class="${d.k === 'q' ? 'q' : ''}">${d.html || '<br>'}</p>`).join('') || '<p><br></p>'}</div></div>`;
   applyPref();
@@ -164,6 +164,7 @@ function renderDraft() {
   dr.addEventListener('paste', edPaste);
   dr.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) { e.preventDefault(); wordNav(e.key, e.shiftKey); } });
   $('#dimp').onclick = importDraft;
+  if ($('#dexp')) $('#dexp').onclick = exportDraft;
   draftWc();
 }
 function syncDraft() {
@@ -622,6 +623,18 @@ function exportFlow() {
     else out.push(C.para(runsFromHtml(p.html), cardNotes(p), p.q ? { style: 'Source' } : {}));
   }
   exportDoc(out, C.comments, 'טקסט');
+}
+function exportDraft() {
+  syncDraft(); FN = { n: 1, notes: {} };
+  const D = docx, C = makeCommenter(), out = [];
+  out.push(new D.Paragraph({ style: 'Title', bidirectional: true, children: [new D.TextRun({ text: P.title, rightToLeft: true })] }));
+  for (const d of draftParas()) {
+    const t = plain(d.html).replace(/\n/g, ' '), l = hLevel(t) || (d.k === 'h' ? 1 : 0);
+    if (!t.trim()) continue;
+    if (l) out.push(new D.Paragraph({ heading: l === 1 ? D.HeadingLevel.HEADING_1 : D.HeadingLevel.HEADING_2, bidirectional: true, children: [new D.TextRun({ text: hName(t), rightToLeft: true })] }));
+    else out.push(C.para(runsFromHtml(d.html), null, d.k === 'q' ? { style: 'Source' } : {}));
+  }
+  exportDoc(out, C.comments, 'טיוטה');
 }
 function exportSkeleton() {
   syncEd(); FN = { n: 1, notes: {} };
