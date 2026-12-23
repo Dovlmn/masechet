@@ -340,8 +340,8 @@ body.hlsel .para.picked .txt{background:none}
 .hm-card::before{content:"";position:absolute;inset-block:0;right:0;width:3px;background:var(--emb-gold);opacity:.55}
 .hm-card:hover,.hm-card:focus-visible{border-color:color-mix(in srgb,var(--emb-gold) 60%,var(--line));transform:translateY(-2px);box-shadow:0 10px 26px rgba(60,40,10,.08);outline:none}
 .hm-ctop{display:flex;align-items:flex-start;gap:6px}
-.hm-ctop h3{flex:1;margin:0;font-family:var(--serif);font-weight:500;font-size:21px;line-height:1.35;color:var(--ink)}
-.hm-ctop .ib{opacity:.5}.hm-card:hover .hm-ctop .ib{opacity:1}
+.hm-ctop h3{flex:1;min-width:0;overflow-wrap:anywhere;margin:0;font-family:var(--serif);font-weight:500;font-size:21px;line-height:1.35;color:var(--ink)}
+.hm-ctop .ib{opacity:.5;flex-shrink:0}.hm-card:hover .hm-ctop .ib{opacity:1}
 .hm-meta{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--ink2);font-size:14px}
 .hm-meta span+span::before{content:"·";margin-left:12px;color:var(--mute)}
 .hm-prog{height:5px;border-radius:3px;background:var(--chip);overflow:hidden}
