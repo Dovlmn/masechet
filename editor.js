@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-23.59';
+const EDITOR_V = '2026-12-23.60';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -78,11 +78,15 @@ async function openProject2(id) {
       <div class="title" id="pt" contenteditable="plaintext-only" spellcheck="false"></div>
       <span class="sp"></span>
       <button id="syncbtn" class="ib" title="סנכרון" aria-label="סנכרון"><span id="syncst" class="syncst ${Sync.key ? Sync.state : 'off'}" title="${SYNC_LABEL[Sync.key ? Sync.state : 'off']}"></span></button>
+      <div class="seg panes" id="panes" role="group" aria-label="חלונות"><button data-m="src">מקור</button><button data-m="both" class="pboth">שניהם</button><button data-m="draft">טיוטה</button></div>
       <button class="ib" id="px" data-pop aria-label="ייצוא">${ic('down')}</button>
     </div>
     <aside class="side" id="side"></aside><div class="scrim" id="scrim"></div>
-    <main class="main" id="main"><div class="col" id="col"></div></main></div>`;
+    <main class="main" id="main"><div class="col" id="col"></div></main>
+    <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="גודל החלונות" tabindex="0"></div>
+    <section class="draft" id="draft" aria-label="טיוטה"></section></div>`;
   $('#pt').textContent = P.title;
+  initPanes();
   $('#pt').oninput = () => { P.title = $('#pt').textContent.trim() || 'שיעור ללא שם'; save(); };
   $('#pt').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } };
   $('#syncbtn').onclick = syncDialog;
@@ -112,6 +116,73 @@ function render() {
   const st = $('#main').scrollTop;
   if (view.mode === 'topic' && view.topic) renderGather(view.topic); else renderEditor();
   $('#main').scrollTop = st;
+  if (panes.m !== 'src' && !$('#draft')?.contains(document.activeElement)) renderDraft();
+}
+
+/* ---------- טיוטה: חלון כתיבה חופשית לצד המקור ---------- */
+const panes = { m: LS.get('panes', 'src'), w: LS.get('paneW', 0.5) };     // w = החלק של הטיוטה מהרוחב
+function initPanes() {
+  $$('#panes button').forEach(b => b.onclick = () => setPanes(b.dataset.m));
+  const sp = $('#splitter'), proj = $('.proj');
+  sp.onpointerdown = e => {
+    e.preventDefault(); sp.setPointerCapture(e.pointerId); proj.classList.add('resizing');
+    const mr = $('#main').getBoundingClientRect(), dr = $('#draft').getBoundingClientRect();
+    const left = Math.min(mr.left, dr.left), right = Math.max(mr.right, dr.right), tot = right - left;
+    sp.onpointermove = ev => { panes.w = Math.max(.15, Math.min(.85, (ev.clientX - left) / tot)); layoutPanes(); };
+    sp.onpointerup = sp.onpointercancel = () => { sp.onpointermove = null; proj.classList.remove('resizing'); LS.set('paneW', panes.w); positionGut?.(); };
+  };
+  sp.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); panes.w = Math.max(.15, Math.min(.85, panes.w + (e.key === 'ArrowLeft' ? -.03 : .03))); layoutPanes(); LS.set('paneW', panes.w); } };
+  setPanes(panes.m, true);
+}
+function setPanes(m, quiet) {
+  panes.m = m; LS.set('panes', m);
+  $$('#panes button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  const proj = $('.proj'); ['src', 'both', 'draft'].forEach(k => proj.classList.toggle('pm-' + k, k === m));
+  layoutPanes();
+  if (m !== 'src') { renderDraft(); if (!quiet && m === 'draft') $('#dr')?.focus(); }
+  if (!quiet) positionGut?.();
+}
+function layoutPanes() {                                           // הטיוטה משמאל (בעברית: אחרי המקור)
+  const proj = $('.proj'); if (!proj) return;
+  proj.style.gridTemplateColumns = panes.m === 'both' && innerWidth > 640 ? `${document.body.classList.contains('tab') ? '' : 'var(--side) '}minmax(0,${(1 - panes.w).toFixed(3)}fr) 7px minmax(0,${panes.w.toFixed(3)}fr)` : '';
+}
+addEventListener('resize', () => { if ($('.ed2')) layoutPanes(); });
+function draftParas() { return (P.draft && P.draft.paras) || []; }
+function renderDraft() {
+  const box = $('#draft'); if (!box || !P) return;
+  const has = draftParas().length;
+  box.innerHTML = `<div class="dbar"><b>טיוטה</b><span class="dwc" id="dwc"></span><span class="sp"></span>
+      <button id="dimp" title="העתקת הטקסט של השיעור לטיוטה, בלי סימני # ובלי שלד">${has ? 'ייבוא מחדש מהשיעור' : 'ייבוא מהשיעור'}</button></div>
+    <div class="dcol" id="dcol">${has ? '' : '<div class="dempty">הטיוטה ריקה. אפשר לכתוב כאן חופשי, או ללחוץ "ייבוא מהשיעור" כדי להתחיל מהטקסט הקיים.</div>'}
+      <div id="dr" class="ed dr" contenteditable="true" dir="rtl" spellcheck="false">${draftParas().map(d => `<p class="${d.k === 'h' ? 'dh' : d.k === 'q' ? 'q' : ''}">${d.html || '<br>'}</p>`).join('') || '<p><br></p>'}</div></div>`;
+  applyPref();
+  const dr = $('#dr'); let t = null;
+  dr.addEventListener('input', () => { clearTimeout(t); t = setTimeout(syncDraft, 300); $('.dempty')?.remove(); });
+  dr.addEventListener('blur', syncDraft);
+  dr.addEventListener('paste', edPaste);
+  dr.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) { e.preventDefault(); wordNav(e.key, e.shiftKey); } });
+  $('#dimp').onclick = importDraft;
+  draftWc();
+}
+function syncDraft() {
+  const dr = $('#dr'); if (!dr || !P) return;
+  const paras = [...dr.children].map(b => ({ html: b.innerHTML === '<br>' ? '' : b.innerHTML, k: b.classList.contains('dh') ? 'h' : b.classList.contains('q') ? 'q' : '' }));
+  while (paras.length && !plain(paras[paras.length - 1].html).trim()) paras.pop();
+  const sig = JSON.stringify(paras);
+  if (sig === JSON.stringify(draftParas())) return;
+  P.draft = { paras, t: Date.now() }; save(); draftWc();
+}
+function draftWc() { const el = $('#dwc'); if (!el) return; const w = draftParas().reduce((a, d) => a + (plain(d.html).trim() ? plain(d.html).trim().split(/\s+/).length : 0), 0); el.textContent = w ? fmt(w) + ' מילים' : ''; }
+function importDraft() {
+  syncEd(); syncDraft();
+  const prev = P.draft ? clone(P.draft) : null;
+  const paras = P.paras.filter(p => !p.del && plain(p.html).trim()).map(p => {
+    const l = hLevel(ptext(p));
+    return l ? { html: p.html.replace(/^(\s|&nbsp;)*#{1,6}(\s|&nbsp;)*/, ''), k: 'h' } : { html: p.html, k: p.q ? 'q' : '' };
+  });
+  P.draft = { paras, t: Date.now() }; save(); renderDraft();
+  if (prev && prev.paras && prev.paras.length) toast('הטיוטה הוחלפה בטקסט של השיעור', () => { P.draft = prev; save(); renderDraft(); });
+  else toast('הטקסט יובא לטיוטה');
 }
 
 /* ---------- העורך ---------- */
@@ -123,6 +194,8 @@ const FONTS = [
   ['Assistant', 'אסיסטנט'], ['Heebo', 'היבו'], ['Rubik', 'רוביק'], ['Miriam Libre', 'מרים'], ['Alef', 'אלף'],
 ];
 function applyPref() {
+  const dc = $('#dcol'); if (dc && $('#col')) { const f0 = FONTS.find(x => x[0] === edPref.font) || FONTS[0]; dc.style.setProperty('--edfs', edPref.fs + 'px'); dc.style.setProperty('--edff', `"${f0[0]}", var(--serif)`); dc.classList.toggle('just', !!edPref.just); const sf0 = FONTS.find(x => x[0] === edPref.src.font); dc.style.setProperty('--qff', sf0 ? `"${sf0[0]}", var(--serif)` : 'inherit'); dc.style.setProperty('--qfs', edPref.src.size / 100); dc.style.setProperty('--qind', [0, 28, 64][edPref.src.indent] + 'px'); dc.classList.toggle('qbox', !!edPref.src.box); dc.classList.toggle('qit', !!edPref.src.italic); }
+  const dd = $('#draft'); if (dd) { BGS.forEach(([k]) => dd.classList.remove('bg-' + k)); dd.classList.add('bg-' + (edPref.bg || 'paper')); }
   const c = $('#col'); if (!c) return;
   const f = FONTS.find(x => x[0] === edPref.font) || FONTS[0];
   c.style.setProperty('--edfs', edPref.fs + 'px'); c.style.setProperty('--edff', `"${f[0]}", var(--serif)`);
