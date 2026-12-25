@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-25.71';
+const EDITOR_V = '2026-12-25.72';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -557,13 +557,13 @@ function renderSide() {
   const sk = skeleton(), names = topicNames(), total = P.paras.reduce((a, p) => a + (p.t === 'p' ? pWords(p) : 0), 0);
   const rep = new Map(names.map(n => [normName(n.name), n.n]));
   side.innerHTML = `<div class="prog" id="prog" title="איפה אתה בשיעור"><div class="prog-l"><b id="progp">0%</b><span id="progw"></span></div><div class="prog-bar"><i id="progi"></i><span id="progm"></span></div></div>
-    ${isSeries(P) ? sideTopics() : ''}<div class="sk-hd${isSeries(P) ? ' sk-hd3' : ''}"><b>${isSeries(P) ? 'השיעורים' : 'השלד'}</b><span>${fmt(total)} מילים</span></div>
+    ${isSeries(P) ? sideTopics() : ''}<div${isSeries(P) && lecN(P) < 2 ? ' hidden' : ''}><div class="sk-hd${isSeries(P) ? ' sk-hd3' : ''}"><b>${isSeries(P) ? 'השיעורים' : 'השלד'}</b><span>${fmt(total)} מילים</span></div>
     ${sk.length && sk.some(t => t.h) ? '' : `<p class="sk-help">כותבים בתוך הטקסט שורה שמתחילה ב־<b>#</b> והיא נעשית נושא; <b>##</b> – חוליה בתוך הנושא. אפשר גם בכפתורים שמעל הטקסט, או Ctrl+1 / Ctrl+2. כל מה שמתחת לשורה שייך לנושא עד השורה הבאה.</p>`}
     <ol class="sk">${sk.map(t => {
       const n = t.h ? rep.get(normName(t.name)) : 0;
       return `<li class="${t.h ? '' : 'pre'}"><button class="sk-t" data-jump="${t.h ? t.h.id : t.paras[0]?.id || ''}"><span class="nm">${t.h ? esc(t.name || '(נושא בלי שם)') : 'לפני הנושא הראשון'}</span><span class="w">${fmt(t.w)}</span></button>${n > 1 ? `<button class="sk-rep" data-gather="${esc(t.name)}" title="הנושא מופיע ${n} פעמים – לחיצה מאספת את כל החומר">×${n}</button>` : ''}
         ${t.kids.length ? `<ol>${t.kids.map(k => `<li><button class="sk-k" data-jump="${k.h.id}"><span class="nm">${esc(k.name || '(חוליה בלי שם)')}</span><span class="w">${fmt(k.w)}</span></button></li>`).join('')}</ol>` : ''}</li>`;
-    }).join('')}</ol>
+    }).join('')}</ol></div>
     ${isSeries(P) ? '' : names.length ? `<div class="sk-hd sk-hd2"><b>נושאים</b><span>לחיצה – כל החומר של הנושא במקום אחד</span></div>
     <div class="sk-names">${names.map(n => `<button data-gather="${esc(n.name)}" class="${view.mode === 'topic' && normName(view.topic) === normName(n.name) ? 'on' : ''}">${esc(n.name)}${n.n > 1 ? ` <i>×${n.n}</i>` : ''}</button>`).join('')}</div>` : ''}
     ${view.mode === 'topic' ? '<button class="btn sk-back" data-back>חזרה לטקסט</button>' : ''}`;

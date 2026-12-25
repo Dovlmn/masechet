@@ -2,10 +2,11 @@
    שלבים: 1. כל שיעור מחולק ליחידות רעיון  2. מכל היחידות של הסדרה נבנית רשימת נושאים  3. לכל נושא נכתב טיעון מתוך הפסקאות שלו.
    התוצאה ב־P.tp = {status, model, topics:[{id,name,claim}], as:{מזהה פסקה: [מזהי נושאים]}, usage}. תוצאות הביניים ברשומה __tp_… עד הסיום. */
 'use strict';
-const TOPICS_V = '2026-12-25.71';
+const TOPICS_V = '2026-12-25.72';
 const TP_BLOCK = 5000, TP_MAX = 35000;
 const tpKey = id => 'tp:' + id, tpRid = id => '__tp_' + id;
-const isSeries = p => !!p && !p.cl && (p.paras || []).filter(x => lecName(ptext(x))).length > 1;
+const lecN = p => (p?.paras || []).filter(x => lecName(ptext(x))).length;
+const isSeries = p => !!p && !p.cl && (lecN(p) > 1 || !!p.tp);      // גם שיעור אחד שיש לו שלד רעיוני מוצג לפי נושאים
 const uName = t => hName(t).replace(/\s*\|\s*/, ' – ');
 
 function tpLectures(p) {                                            // [{id,name,paras}] – בלי כותרות ובלי שורת הפרטים
@@ -262,7 +263,7 @@ function tpData() {                                                 // נושא�
   return { T: [...by.values()].filter(t => t.rows.length), rest, fresh };
 }
 const lecNo = l => l.name.match(/^שיעור\s+(\d+)/)?.[1] || l.name;
-const tpFrom = t => `${t.lecs.length === 1 ? 'שיעור' : 'שיעורים'} ${t.lecs.map(lecNo).join(', ')} · ${fmt(t.w)} מילים`;
+const tpFrom = t => lecN(P) < 2 ? `${fmt(t.w)} מילים` : `${t.lecs.length === 1 ? 'שיעור' : 'שיעורים'} ${t.lecs.map(lecNo).join(', ')} · ${fmt(t.w)} מילים`;
 function tpStatus() {
   const j = P.tpj; if (!j) return '';
   const key = tpKey(P.id), pr = Clean.prog[key];
@@ -288,7 +289,7 @@ function renderTopics() {
       const show = LS.get('tpClaim', true), sec = (t, k) => {          // כל הנושאים ברצף אחד; הטיעון של כל נושא מלווה את הפסקאות שלו
         let last = null, li = -9, body = '';
         for (const r of t.rows) {
-          if (r.l !== last) body += `<button class="tplec" data-at="${r.p.id}" title="למקום בשיעור">${esc(r.l.name)}</button>`;
+          if (r.l !== last) body += lecN(P) < 2 ? '' : `<button class="tplec" data-at="${r.p.id}" title="למקום בשיעור">${esc(r.l.name)}</button>`;
           else if (r.i !== li + 1) body += '<div class="tpgap" aria-hidden="true">· · ·</div>';
           body += `<p class="${r.p.q ? 'q' : ''}" data-id="${r.p.id}">${r.p.html}</p>`; last = r.l; li = r.i;
         }
@@ -297,7 +298,7 @@ function renderTopics() {
           ${on ? `<aside class="tpclaim" aria-label="הטיעון"><h2>הטיעון<button class="lnk" data-tp="claim">הסתרה</button></h2>${t.claim.map(c => `<p>${esc(c)}</p>`).join('')}</aside>` : ''}
           <div class="tptext"><div class="ed rd" dir="rtl">${body}</div></div></section>`;
       };
-      col.innerHTML = `${box}${D.T.map(sec).join('')}${D.rest.rows.length ? sec(D.rest, -1) : ''}`;
+      col.innerHTML = `${box}${P.tp.thesis ? `<p class="tpthesis">${esc(P.tp.thesis)}</p>` : ''}${D.T.map(sec).join('')}${D.rest.rows.length ? sec(D.rest, -1) : ''}`;
     }
   }
   applyPref(); modeBar();
@@ -323,7 +324,7 @@ function sideTopics() {                                             // רשימ�
   return `<div class="sk-hd"><b>הנושאים</b>${full ? '<button class="lnk" data-tp="word">ייצוא שלד ל־Word</button>' : ''}</div>${box}
     <ol class="sk">${D.T.map((t, i) => row(t, i + 1)).join('')}${D.rest.rows.length ? row(D.rest, 0).replace('<li>', '<li class="pre">') : ''}</ol>
     <div class="sk-act">${full || st ? '' : '<button class="lnk" data-tp="claims">כתיבת הטיעונים (בתשלום)</button>'}${st ? '' : '<button class="lnk" data-tp="new">חלוקה מחדש (בתשלום)</button>'}</div>
-    ${view.mode === 'topics' ? '<button class="btn sk-back" data-order>לשיעורים כסדרם</button>' : ''}`;
+    ${view.mode === 'topics' ? `<button class="btn sk-back" data-order>${lecN(P) < 2 ? 'לשיעור כסדרו' : 'לשיעורים כסדרם'}</button>` : ''}`;
 }
 
 /* ---------- ייצוא: שלד לוגי ---------- */
@@ -333,6 +334,7 @@ function exportLogic() {
   syncEd(); FN = { n: 1, notes: {} };
   const D = docx, run = (text, o = {}) => new D.TextRun({ text, rightToLeft: true, ...o }), out = [];
   out.push(new D.Paragraph({ style: 'Title', bidirectional: true, spacing: { line: 480, after: 60 }, children: [run(P.title)] }), new D.Paragraph({ bidirectional: true, spacing: { after: 240 }, children: [run('שלד לוגי', { size: 28, color: '666666' })] }));
+  if (P.tp.thesis) out.push(new D.Paragraph({ bidirectional: true, spacing: { after: 200 }, children: [run(P.tp.thesis, { bold: true })] }));
   tpData().T.forEach((t, i) => {
     out.push(new D.Paragraph({ heading: D.HeadingLevel.HEADING_1, bidirectional: true, keepNext: true, children: [run(`${i + 1}. ${t.name}`)] }));
     for (const c of t.claim) out.push(new D.Paragraph({ bidirectional: true, children: [run(c)] }));

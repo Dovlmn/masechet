@@ -661,3 +661,4 @@ li.pre .nm{font-weight:400!important;font-style:italic;color:var(--mute)}
 .col.two .tptext{max-width:900px}
 section.tpgrid+section.tpgrid{margin-top:56px;border-top:2px solid var(--line2);padding-top:18px}
 .tptext .rd{padding-bottom:0}
+.tpthesis{font-family:var(--serif);font-size:21px;line-height:1.65;margin:20px 0 6px;padding-inline-start:16px;border-inline-start:3px solid var(--accent);max-width:46em}
