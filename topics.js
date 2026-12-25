@@ -2,7 +2,7 @@
    שלבים: 1. כל שיעור מחולק ליחידות רעיון  2. מכל היחידות של הסדרה נבנית רשימת נושאים  3. לכל נושא נכתב טיעון מתוך הפסקאות שלו.
    התוצאה ב־P.tp = {status, model, topics:[{id,name,claim}], as:{מזהה פסקה: [מזהי נושאים]}, usage}. תוצאות הביניים ברשומה __tp_… עד הסיום. */
 'use strict';
-const TOPICS_V = '2026-12-25.68';
+const TOPICS_V = '2026-12-25.69';
 const TP_BLOCK = 5000, TP_MAX = 35000;
 const tpKey = id => 'tp:' + id, tpRid = id => '__tp_' + id;
 const isSeries = p => !!p && !p.cl && (p.paras || []).filter(x => lecName(ptext(x))).length > 1;

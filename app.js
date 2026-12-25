@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-25.68';
+const BUILD = '2026-12-25.69';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -389,10 +389,15 @@ async function restore(file) {
     }
     let divided = 0;
     for (const d of data.divisions || []) for (const p of await DB.all()) {   // חלוקה לנושאים שהוכנה מראש: מצורפת לפי מזהי הפסקאות, בלי לגעת בטקסט
-      if (p.tp || p.tpj || !(p.paras || []).some(x => d.as[x.id])) continue;
+      if (p.tpj) continue;
+      if (p.tp) {                                                    // החלוקה כבר כאן: משלימים רק טיעונים שחסרים
+        let n = 0; for (const t of p.tp.topics) { const c = d.topics.find(x => x.id === t.id)?.claim; if (c && !t.claim && d.pid === (p.paras || []).find(x => x.id === d.pid)?.id) { t.claim = c; n++; } }
+        if (n) { p.updated = Date.now(); await DB.put(p); divided++; } continue;
+      }
+      if (!(p.paras || []).some(x => d.as[x.id])) continue;
       p.tp = clone({ topics: d.topics, as: d.as, at: Date.now() }); p.updated = Date.now(); await DB.put(p); divided++;
     }
-    if (divided) { toast(`נוספה חלוקה לנושאים ל־${divided} סדרות`); return home(); }
+    if (divided) { toast(divided === 1 ? 'סדרה אחת עודכנה: נושאים וטיעונים' : `${divided} סדרות עודכנו: נושאים וטיעונים`); return home(); }
     toast(`שוחזרו ${added} חדשים, ${newer} עודכנו, ${skipped} כבר עדכניים`);
     home();
   } catch { toast('קובץ הגיבוי לא תקין'); }
