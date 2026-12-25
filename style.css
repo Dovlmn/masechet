@@ -659,3 +659,5 @@ li.pre .nm{font-weight:400!important;font-style:italic;color:var(--mute)}
 .col.two .tpclaim{grid-column:1;grid-row:1/3;position:sticky;top:66px;max-height:calc(100dvh - 150px);overflow:auto;margin:18px 0 0;padding:14px 18px 6px}
 .col.two .tpclaim p{font-size:17px;line-height:1.65}
 .col.two .tptext{max-width:900px}
+section.tpgrid+section.tpgrid{margin-top:56px;border-top:2px solid var(--line2);padding-top:18px}
+.tptext .rd{padding-bottom:0}

@@ -2,7 +2,7 @@
    שלבים: 1. כל שיעור מחולק ליחידות רעיון  2. מכל היחידות של הסדרה נבנית רשימת נושאים  3. לכל נושא נכתב טיעון מתוך הפסקאות שלו.
    התוצאה ב־P.tp = {status, model, topics:[{id,name,claim}], as:{מזהה פסקה: [מזהי נושאים]}, usage}. תוצאות הביניים ברשומה __tp_… עד הסיום. */
 'use strict';
-const TOPICS_V = '2026-12-25.70';
+const TOPICS_V = '2026-12-25.71';
 const TP_BLOCK = 5000, TP_MAX = 35000;
 const tpKey = id => 'tp:' + id, tpRid = id => '__tp_' + id;
 const isSeries = p => !!p && !p.cl && (p.paras || []).filter(x => lecName(ptext(x))).length > 1;
@@ -201,7 +201,7 @@ function tpNorm() {                                                 // כשהנ�
 function tpAct(e) {
   const tp = e.target.closest('[data-tp]')?.dataset.tp; if (!tp) return false;
   if (tp === 'new') tpDialog(); if (tp === 'claims') tpDialog(true); if (tp === 'word') exportLogic(); if (tp === 'go') { if (!Sync.key) syncDialog(); else runTopics(P.id); }
-  if (tp === 'claim') { LS.set('tpClaim', !LS.get('tpClaim', true)); render(); }
+  if (tp === 'claim') { const id = e.target.closest('[data-sec]')?.dataset.sec; LS.set('tpClaim', !LS.get('tpClaim', true)); render(); if (id) secTo(id); }
   return true;
 }
 function topPid() {                                                 // הפסקה שבראש המסך
@@ -213,11 +213,25 @@ function rowTo(pid) {
   const b = pid && $(`#col p[data-id="${pid}"]`), m = $('#main'); if (!b) return;
   m.scrollTop += b.getBoundingClientRect().top - m.getBoundingClientRect().top - 70; lastPid = pid;
 }
+function secTo(id) {                                                 // גלילה לנושא בתוך הרצף
+  const s = $(`#col [data-sec="${id}"]`), m = $('#main'); if (!s) return false;
+  m.scrollTop += s.getBoundingClientRect().top - m.getBoundingClientRect().top - 52; view.topic = lastTopic = id; secMark(); return true;
+}
+const secMark = () => $$('#side [data-topic]').forEach(b => b.classList.toggle('here', b.dataset.topic === view.topic));
+let secT; document.addEventListener('scroll', e => {               // הנושא המסומן בצד הוא זה שקוראים עכשיו
+  if (e.target.id !== 'main' || view.mode !== 'topics' || !view.topic || secT) return;
+  secT = requestAnimationFrame(() => {
+    secT = 0; const m = $('#main'); if (!m || view.mode !== 'topics' || !view.topic) return; const top = m.getBoundingClientRect().top + 160; let cur = null;
+    for (const s of $$('#col [data-sec]')) { if (s.getBoundingClientRect().top > top) break; cur = s.dataset.sec; }
+    if (cur && cur !== view.topic) { view.topic = lastTopic = cur; secMark(); $('#side .here[data-topic]')?.scrollIntoView({ block: 'nearest' }); }
+  });
+}, true);
 function setMode(mode, pid, topic) {
+  if (mode === 'topics' && view.mode === 'topics' && topic && secTo(topic)) { $('.proj')?.classList.remove('drawer'); return; }
   syncEd(); if (view.mode !== 'topics') lastPid = topPid() || lastPid;
   view = { mode, topic: topic ?? null }; $('.proj')?.classList.remove('drawer'); closePop();
   render(); $('#main').scrollTop = 0;
-  if (mode !== 'topics' && (pid || lastPid)) rowTo(pid || lastPid);
+  if (mode === 'topics') { if (view.topic) secTo(view.topic); } else if (pid || lastPid) rowTo(pid || lastPid);
 }
 function modeBar() {
   const col = $('#col'); if (!col || !P) return; $('#modes')?.remove();
@@ -263,25 +277,27 @@ function renderTopics() {
   if (!P.tp) {
     col.innerHTML = `${box}${st ? '' : `<div class="tpempty"><h1>עוד אין חלוקה לנושאים</h1><p>Claude קורא את כל השיעורים בסדרה, קובע את הנושאים שלה, משייך אליהם את הפסקאות וכותב לכל נושא טיעון מגובש. השיעורים עצמם נשארים כסדרם.</p><button class="btn pri" data-tp="new">לחלק לנושאים</button></div>`}`;
   } else {
-    const D = tpData(), k = D.T.findIndex(t => t.id === view.topic), t = view.topic === '-' ? D.rest : D.T[k];
-    if (!t) {
+    const D = tpData();
+    if (!view.topic) {
       col.innerHTML = `${box}<div class="tphd"><h1>הנושאים</h1>${D.T.every(x => x.claim) ? '<button class="btn pri" data-tp="word">ייצוא השלד ל־Word</button>' : st ? '' : '<button class="btn pri" data-tp="claims">כתיבת הטיעונים</button>'}</div>
         ${D.T.every(x => x.claim) || st ? '' : '<p class="tpnote">הפסקאות כבר מחולקות לנושאים. כדי לייצא שלד לוגי צריך עוד לכתוב טיעון לכל נושא.</p>'}
         ${D.fresh ? `<p class="tpwarn">${D.fresh} פסקאות נוספו או נוקו אחרי החלוקה, ולכן אינן משויכות.</p>` : ''}
         <ol class="tplist">${D.T.map((x, i) => `<li><button data-topic="${x.id}"><i>${i + 1}</i><span><b>${esc(x.name)}</b><small>${tpFrom(x)}</small></span></button></li>`).join('')}${D.rest.rows.length ? `<li class="rest"><button data-topic="-"><i></i><span><b>${D.rest.name}</b><small>${tpFrom(D.rest)}</small></span></button></li>` : ''}</ol>
         <p class="tpfoot">${st ? '' : '<button class="lnk" data-tp="new">חלוקה מחדש</button>'}<span>${P.tp.usage ? costLine(P.tp).replace('הניקוי', 'החלוקה והטיעונים') : ''}</span></p>`;
     } else {
-      let last = null, li = -9, body = '';
-      for (const r of t.rows) {
-        if (r.l !== last) body += `<button class="tplec" data-at="${r.p.id}" title="למקום בשיעור">${esc(r.l.name)}</button>`;
-        else if (r.i !== li + 1) body += '<div class="tpgap" aria-hidden="true">· · ·</div>';
-        body += `<p class="${r.p.q ? 'q' : ''}" data-id="${r.p.id}">${r.p.html}</p>`; last = r.l; li = r.i;
-      }
-      const nb = (i, n) => D.T[i] ? `<button class="btn" data-topic="${D.T[i].id}">${n}</button>` : '';
-      const on = t.claim && LS.get('tpClaim', true);
-      col.innerHTML = `${box}<div class="tpgrid"><div class="tphd one">${sideOpen() ? '' : '<button class="lnk" data-topic="">כל הנושאים</button>'}<h1>${k >= 0 ? k + 1 + '. ' : ''}${esc(t.name)}</h1><small>${tpFrom(t)}${t.claim && !on ? ' · <button class="lnk" data-tp="claim">הצגת הטיעון</button>' : ''}</small></div>
-        ${on ? `<aside class="tpclaim" aria-label="הטיעון"><h2>הטיעון<button class="lnk" data-tp="claim">הסתרה</button></h2>${t.claim.map(c => `<p>${esc(c)}</p>`).join('')}</aside>` : ''}
-        <div class="tptext"><div class="ed rd" dir="rtl">${body}</div><div class="tpnav">${k >= 0 ? nb(k - 1, 'הנושא הקודם') + nb(k + 1, 'הנושא הבא') : ''}</div></div></div>`;
+      const show = LS.get('tpClaim', true), sec = (t, k) => {          // כל הנושאים ברצף אחד; הטיעון של כל נושא מלווה את הפסקאות שלו
+        let last = null, li = -9, body = '';
+        for (const r of t.rows) {
+          if (r.l !== last) body += `<button class="tplec" data-at="${r.p.id}" title="למקום בשיעור">${esc(r.l.name)}</button>`;
+          else if (r.i !== li + 1) body += '<div class="tpgap" aria-hidden="true">· · ·</div>';
+          body += `<p class="${r.p.q ? 'q' : ''}" data-id="${r.p.id}">${r.p.html}</p>`; last = r.l; li = r.i;
+        }
+        const on = t.claim && show;
+        return `<section class="tpgrid" data-sec="${t.id}"><div class="tphd one"><h1>${k >= 0 ? k + 1 + '. ' : ''}${esc(t.name)}</h1><small>${tpFrom(t)}${t.claim && !on ? ' · <button class="lnk" data-tp="claim">הצגת הטיעון</button>' : ''}</small></div>
+          ${on ? `<aside class="tpclaim" aria-label="הטיעון"><h2>הטיעון<button class="lnk" data-tp="claim">הסתרה</button></h2>${t.claim.map(c => `<p>${esc(c)}</p>`).join('')}</aside>` : ''}
+          <div class="tptext"><div class="ed rd" dir="rtl">${body}</div></div></section>`;
+      };
+      col.innerHTML = `${box}${D.T.map(sec).join('')}${D.rest.rows.length ? sec(D.rest, -1) : ''}`;
     }
   }
   applyPref(); modeBar();
