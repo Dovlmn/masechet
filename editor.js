@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-25.69';
+const EDITOR_V = '2026-12-25.70';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -112,7 +112,7 @@ function go(mode, name, focusPid) {
 }
 function render() {
   if (!P || !$('.ed2')) return;
-  renderSide();
+  tpNorm(); renderSide();
   const st = $('#main').scrollTop;
   if (view.mode === 'topic' && view.topic) renderGather(view.topic); else if (view.mode === 'flow') renderFlow(); else if (view.mode === 'topics') renderTopics(); else renderEditor();
   $('#main').scrollTop = st;
@@ -557,28 +557,29 @@ function renderSide() {
   const sk = skeleton(), names = topicNames(), total = P.paras.reduce((a, p) => a + (p.t === 'p' ? pWords(p) : 0), 0);
   const rep = new Map(names.map(n => [normName(n.name), n.n]));
   side.innerHTML = `<div class="prog" id="prog" title="איפה אתה בשיעור"><div class="prog-l"><b id="progp">0%</b><span id="progw"></span></div><div class="prog-bar"><i id="progi"></i><span id="progm"></span></div></div>
-    <div class="sk-hd"><b>${isSeries(P) ? 'השיעורים' : 'השלד'}</b><span>${fmt(total)} מילים</span></div>
+    ${isSeries(P) ? sideTopics() : ''}<div class="sk-hd${isSeries(P) ? ' sk-hd3' : ''}"><b>${isSeries(P) ? 'השיעורים' : 'השלד'}</b><span>${fmt(total)} מילים</span></div>
     ${sk.length && sk.some(t => t.h) ? '' : `<p class="sk-help">כותבים בתוך הטקסט שורה שמתחילה ב־<b>#</b> והיא נעשית נושא; <b>##</b> – חוליה בתוך הנושא. אפשר גם בכפתורים שמעל הטקסט, או Ctrl+1 / Ctrl+2. כל מה שמתחת לשורה שייך לנושא עד השורה הבאה.</p>`}
     <ol class="sk">${sk.map(t => {
       const n = t.h ? rep.get(normName(t.name)) : 0;
       return `<li class="${t.h ? '' : 'pre'}"><button class="sk-t" data-jump="${t.h ? t.h.id : t.paras[0]?.id || ''}"><span class="nm">${t.h ? esc(t.name || '(נושא בלי שם)') : 'לפני הנושא הראשון'}</span><span class="w">${fmt(t.w)}</span></button>${n > 1 ? `<button class="sk-rep" data-gather="${esc(t.name)}" title="הנושא מופיע ${n} פעמים – לחיצה מאספת את כל החומר">×${n}</button>` : ''}
         ${t.kids.length ? `<ol>${t.kids.map(k => `<li><button class="sk-k" data-jump="${k.h.id}"><span class="nm">${esc(k.name || '(חוליה בלי שם)')}</span><span class="w">${fmt(k.w)}</span></button></li>`).join('')}</ol>` : ''}</li>`;
     }).join('')}</ol>
-    ${isSeries(P) ? sideTopics() : names.length ? `<div class="sk-hd sk-hd2"><b>נושאים</b><span>לחיצה – כל החומר של הנושא במקום אחד</span></div>
+    ${isSeries(P) ? '' : names.length ? `<div class="sk-hd sk-hd2"><b>נושאים</b><span>לחיצה – כל החומר של הנושא במקום אחד</span></div>
     <div class="sk-names">${names.map(n => `<button data-gather="${esc(n.name)}" class="${view.mode === 'topic' && normName(view.topic) === normName(n.name) ? 'on' : ''}">${esc(n.name)}${n.n > 1 ? ` <i>×${n.n}</i>` : ''}</button>`).join('')}</div>` : ''}
     ${view.mode === 'topic' ? '<button class="btn sk-back" data-back>חזרה לטקסט</button>' : ''}`;
   updProg(progPid || scrollPid());
   $('#prog', side).onclick = e => {                                  // לחיצה על הסרגל – קפיצה לאותו מקום בשיעור
     const r = $('.prog-bar', side).getBoundingClientRect(); const f = Math.max(0, Math.min(1, (r.right - e.clientX) / r.width));
     let total = 0; for (const p of P.paras) if (p.t === 'p') total += pWords(p);
-    let acc = 0; for (const p of P.paras) { if (p.t !== 'p') continue; acc += pWords(p); if (acc >= f * total) { if (view.mode === 'flow') rowTo(p.id); else if (view.mode === 'topics') setMode('flow', p.id); else if (view.mode !== 'read') go('read', null, p.id); else jumpTo(p.id); updProg(p.id); break; } }
+    let acc = 0; for (const p of P.paras) { if (p.t !== 'p') continue; acc += pWords(p); if (acc >= f * total) { if (view.mode === 'flow') rowTo(p.id); else if (view.mode === 'topics') setMode(lastRead, p.id); else if (view.mode !== 'read') go('read', null, p.id); else jumpTo(p.id); updProg(p.id); break; } }
   };
   side.onclick = e => {
     const j = e.target.closest('[data-jump]'), g = e.target.closest('[data-gather]');
     if (e.target.closest('[data-back]')) return go('read');
     if (g) return go('topic', g.dataset.gather);
+    if (tpAct(e)) return; if (e.target.closest('[data-order]')) return setMode(lastRead);
     const tt = e.target.closest('[data-topic]'); if (tt) return setMode('topics', null, tt.dataset.topic);
-    if (j && j.dataset.jump && (view.mode === 'flow' || view.mode === 'topics')) return setMode('flow', j.dataset.jump);
+    if (j && j.dataset.jump && (view.mode === 'flow' || view.mode === 'topics')) return setMode(view.mode === 'flow' ? 'flow' : lastRead, j.dataset.jump);
     if (j && j.dataset.jump) { if (view.mode !== 'read') go('read', null, j.dataset.jump); else jumpTo(j.dataset.jump); $('.proj').classList.remove('drawer'); }
   };
 }

@@ -647,3 +647,15 @@ li.pre .nm{font-weight:400!important;font-style:italic;color:var(--mute)}
 .tpgap{text-align:center;color:var(--mute);margin:0 0 .6em}
 .tpnav{display:flex;justify-content:space-between;margin:30px 0 60px}
 .tpnote{font-family:var(--sans);font-size:14px;line-height:1.6;color:var(--ink2);margin:0 0 10px}
+
+/* נושאים בעמודת הצד | הטיעון | הפסקאות */
+.sk-hd3{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+.sk-act{display:flex;gap:14px;flex-wrap:wrap;padding:8px 8px 0}
+.tpsts{padding:8px 10px;margin:0 0 8px}
+.tpclaim h2{display:flex;justify-content:space-between;align-items:baseline}
+.ed2 .col.two{max-width:1500px}
+.col.two .tpgrid{display:grid;grid-template-columns:minmax(260px,3fr) minmax(0,7fr);grid-template-rows:auto 1fr;column-gap:34px;align-items:start}
+.col.two .tphd,.col.two .tptext{grid-column:2}
+.col.two .tpclaim{grid-column:1;grid-row:1/3;position:sticky;top:66px;max-height:calc(100dvh - 150px);overflow:auto;margin:18px 0 0;padding:14px 18px 6px}
+.col.two .tpclaim p{font-size:17px;line-height:1.65}
+.col.two .tptext{max-width:900px}

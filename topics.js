@@ -2,7 +2,7 @@
    שלבים: 1. כל שיעור מחולק ליחידות רעיון  2. מכל היחידות של הסדרה נבנית רשימת נושאים  3. לכל נושא נכתב טיעון מתוך הפסקאות שלו.
    התוצאה ב־P.tp = {status, model, topics:[{id,name,claim}], as:{מזהה פסקה: [מזהי נושאים]}, usage}. תוצאות הביניים ברשומה __tp_… עד הסיום. */
 'use strict';
-const TOPICS_V = '2026-12-25.69';
+const TOPICS_V = '2026-12-25.70';
 const TP_BLOCK = 5000, TP_MAX = 35000;
 const tpKey = id => 'tp:' + id, tpRid = id => '__tp_' + id;
 const isSeries = p => !!p && !p.cl && (p.paras || []).filter(x => lecName(ptext(x))).length > 1;
@@ -190,7 +190,20 @@ function tpDialog(only) {
 }
 
 /* ---------- התצוגות: עריכה | קריאה | נושאים ---------- */
-let lastPid = null;
+let lastPid = null, lastRead = 'flow', lastTopic = null;
+const sideOpen = () => { const s = $('#side'); return !!s && getComputedStyle(s).position !== 'fixed'; };   // במחשב עמודת הצד תמיד פתוחה
+function tpNorm() {                                                 // כשהנושאים בעמודת הצד אין צורך במסך רשימה: נפתח נושא
+  if (view.mode === 'read' || view.mode === 'flow') lastRead = view.mode;
+  if (view.mode !== 'topics' || !P.tp) return;
+  if (!view.topic && sideOpen()) { const T = tpData().T; view.topic = (T.find(x => x.id === lastTopic) || T[0])?.id || null; }
+  if (view.topic) lastTopic = view.topic;
+}
+function tpAct(e) {
+  const tp = e.target.closest('[data-tp]')?.dataset.tp; if (!tp) return false;
+  if (tp === 'new') tpDialog(); if (tp === 'claims') tpDialog(true); if (tp === 'word') exportLogic(); if (tp === 'go') { if (!Sync.key) syncDialog(); else runTopics(P.id); }
+  if (tp === 'claim') { LS.set('tpClaim', !LS.get('tpClaim', true)); render(); }
+  return true;
+}
 function topPid() {                                                 // הפסקה שבראש המסך
   const m = $('#main')?.getBoundingClientRect(); if (!m) return null;
   for (const b of $$('#ed > p[data-id], #rd > p[data-id]')) if (b.getBoundingClientRect().bottom > m.top + 90) return b.dataset.id;
@@ -210,10 +223,12 @@ function modeBar() {
   const col = $('#col'); if (!col || !P) return; $('#modes')?.remove();
   if (!isSeries(P)) return;
   const m = document.createElement('div'); m.id = 'modes'; m.className = 'modes';
-  m.innerHTML = `<div class="seg" role="group" aria-label="תצוגה">${[['read', 'עריכה'], ['flow', 'קריאה'], ['topics', 'נושאים']].map(([k, n]) => `<button data-v="${k}" class="${view.mode === k ? 'on' : ''}" aria-pressed="${view.mode === k}">${n}</button>`).join('')}</div>`;
+  m.innerHTML = `<div class="seg" role="group" aria-label="תצוגה">${[['read', 'עריכה'], ['flow', 'קריאה'], ['topics', 'נושאים']].filter(([k]) => k !== 'topics' || !sideOpen()).map(([k, n]) => `<button data-v="${k}" class="${view.mode === k ? 'on' : ''}" aria-pressed="${view.mode === k}">${n}</button>`).join('')}</div>`;
   m.onclick = e => { const k = e.target.closest('[data-v]')?.dataset.v; if (k && (k !== view.mode || view.topic)) setMode(k); };
-  col.prepend(m);
+  col.prepend(m); tpWide();
 }
+function tpWide() { const c = $('#col'); c?.classList.toggle('two', view.mode === 'topics' && !!$('.tpclaim') && $('#main').clientWidth >= 860); }
+addEventListener('resize', () => { if (P && $('#modes')) { const n = $$('#modes button').length === 3; if (n === sideOpen()) render(); else tpWide(); } });
 function renderFlow() {                                             // השיעורים כסדרם, בלי סימונים, כפתורים או כרטיסים
   let meta = false;
   $('#col').innerHTML = `<div id="rd" class="ed rd" dir="rtl">${P.paras.filter(p => !p.del).map(p => {
@@ -263,28 +278,36 @@ function renderTopics() {
         body += `<p class="${r.p.q ? 'q' : ''}" data-id="${r.p.id}">${r.p.html}</p>`; last = r.l; li = r.i;
       }
       const nb = (i, n) => D.T[i] ? `<button class="btn" data-topic="${D.T[i].id}">${n}</button>` : '';
-      col.innerHTML = `${box}<div class="tphd one"><button class="lnk" data-topic="">כל הנושאים</button><h1>${k >= 0 ? k + 1 + '. ' : ''}${esc(t.name)}</h1><small>${tpFrom(t)}</small></div>
-        ${t.claim ? `<section class="tpclaim"><h2>הטיעון</h2>${t.claim.map(c => `<p>${esc(c)}</p>`).join('')}</section>` : ''}
-        <div class="ed rd" dir="rtl">${body}</div><div class="tpnav">${k >= 0 ? nb(k - 1, 'הנושא הקודם') + nb(k + 1, 'הנושא הבא') : ''}</div>`;
+      const on = t.claim && LS.get('tpClaim', true);
+      col.innerHTML = `${box}<div class="tpgrid"><div class="tphd one">${sideOpen() ? '' : '<button class="lnk" data-topic="">כל הנושאים</button>'}<h1>${k >= 0 ? k + 1 + '. ' : ''}${esc(t.name)}</h1><small>${tpFrom(t)}${t.claim && !on ? ' · <button class="lnk" data-tp="claim">הצגת הטיעון</button>' : ''}</small></div>
+        ${on ? `<aside class="tpclaim" aria-label="הטיעון"><h2>הטיעון<button class="lnk" data-tp="claim">הסתרה</button></h2>${t.claim.map(c => `<p>${esc(c)}</p>`).join('')}</aside>` : ''}
+        <div class="tptext"><div class="ed rd" dir="rtl">${body}</div><div class="tpnav">${k >= 0 ? nb(k - 1, 'הנושא הקודם') + nb(k + 1, 'הנושא הבא') : ''}</div></div></div>`;
     }
   }
   applyPref(); modeBar();
   col.onclick = e => {
-    const tp = e.target.closest('[data-tp]')?.dataset.tp, to = e.target.closest('[data-topic]'), at = e.target.closest('[data-at]')?.dataset.at;
-    if (tp === 'new') tpDialog(); if (tp === 'claims') tpDialog(true); if (tp === 'word') exportLogic(); if (tp === 'go') { if (!Sync.key) syncDialog(); else runTopics(P.id); }
+    if (tpAct(e)) return; const to = e.target.closest('[data-topic]'), at = e.target.closest('[data-at]')?.dataset.at;
     if (to) setMode('topics', null, to.dataset.topic || null);
-    if (at) setMode('flow', at);
+    if (at) setMode(lastRead, at);
   };
 }
 let tpT; function tpSoon() { if (!tpT) tpT = setTimeout(() => { tpT = null; tpDraw(); }, 400); }
 function tpDraw() {
-  if (!P || view.mode !== 'topics') return;
+  if (!P) return; const h = tpStatus(), put = el => { el.hidden = !h; if (el._h !== h) { el.innerHTML = h; el._h = h; } };
+  const sd = $('#tpsts'); if (sd) put(sd);
+  if (view.mode !== 'topics') return;
   const el = $('#tpst'); if (!el || (!P.tp && $('.tpempty'))) return render();
-  const h = tpStatus(); el.hidden = !h; if (el._h !== h) { el.innerHTML = h; el._h = h; }
+  put(el);
 }
-function sideTopics() {                                             // רשימת הנושאים בתפריט הצד
-  if (!P.tp) return ''; const D = tpData();
-  return `<div class="sk-hd sk-hd2"><b>נושאים</b><span>לחיצה – הטיעון וכל הפסקאות של הנושא</span></div><ol class="sk">${D.T.map(t => `<li><button class="sk-t${view.mode === 'topics' && view.topic === t.id ? ' here' : ''}" data-topic="${t.id}"><span class="nm">${esc(t.name)}</span><span class="w">${fmt(t.w)}</span></button></li>`).join('')}</ol>`;
+function sideTopics() {                                             // רשימת הנושאים בעמודת הצד, במקום השלד
+  const st = tpStatus(), box = `<div class="clbar tpsts" id="tpsts"${st ? '' : ' hidden'}>${st}</div>`;
+  if (!P.tp) return `<div class="sk-hd"><b>הנושאים</b></div>${box}${st ? '' : '<button class="btn sk-back" data-tp="new">חלוקה לנושאים</button>'}`;
+  const D = tpData(), on = id => view.mode === 'topics' && view.topic === id ? ' here' : '', full = D.T.every(x => x.claim);
+  const row = (t, i) => `<li><button class="sk-t${on(t.id)}" data-topic="${t.id}"><span class="nm">${i ? i + '. ' : ''}${esc(t.name)}</span><span class="w">${fmt(t.w)}</span></button></li>`;
+  return `<div class="sk-hd"><b>הנושאים</b>${full ? '<button class="lnk" data-tp="word">ייצוא שלד ל־Word</button>' : ''}</div>${box}
+    <ol class="sk">${D.T.map((t, i) => row(t, i + 1)).join('')}${D.rest.rows.length ? row(D.rest, 0).replace('<li>', '<li class="pre">') : ''}</ol>
+    <div class="sk-act">${full || st ? '' : '<button class="lnk" data-tp="claims">כתיבת הטיעונים (בתשלום)</button>'}${st ? '' : '<button class="lnk" data-tp="new">חלוקה מחדש (בתשלום)</button>'}</div>
+    ${view.mode === 'topics' ? '<button class="btn sk-back" data-order>לשיעורים כסדרם</button>' : ''}`;
 }
 
 /* ---------- ייצוא: שלד לוגי ---------- */
