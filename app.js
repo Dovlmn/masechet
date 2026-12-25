@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-23.65';
+const BUILD = '2026-12-25.66';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -453,8 +453,17 @@ async function home() {
     pop.onclick = async ev => {
       const a = ev.target.closest('button')?.dataset.a; closePop();
       const p = await DB.get(id);
-      if (a === 'dup') { p.id = uid(); p.title += ' (עותק)'; p.updated = Date.now(); await DB.put(p); home(); }
-      if (a === 'del') { await DB.del(id); home(); toast('השיעור נמחק', async () => { await DB.put(p); home(); }); }
+      if (a === 'dup') {
+        p.id = uid();
+        for (const [hid, L] of Object.entries(p.lec || {})) {        // לכל עותק תמלול גולמי משלו
+          const r = await DB.get(L.rid); L.rid = `__raw_${p.id}_${hid}`; if (L.status === 'run') L.status = 'err';
+          if (r) { r.id = L.rid; r.updated = Date.now(); await DB.put(r); }
+        }
+        p.title += ' (עותק)'; p.updated = Date.now(); await DB.put(p); home(); }
+      if (a === 'del') {
+        const raws = []; for (const L of Object.values(p.lec || {})) { const r = await DB.get(L.rid); if (r) { raws.push(r); await DB.del(L.rid); } }
+        await DB.del(id); home(); toast('השיעור נמחק', async () => { for (const r of raws) await DB.put(r); await DB.put(p); home(); });
+      }
     };
   });
 }

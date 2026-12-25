@@ -1,6 +1,6 @@
 /* מסכת – ניקוי תמלול גולמי עם Claude, כרטיסי הכרעה ובנק מונחים */
 'use strict';
-const CLEAN_V = '2026-12-23.65';
+const CLEAN_V = '2026-12-25.66';
 
 const AI_MODELS = { sonnet: { id: 'claude-sonnet-5-5', name: 'Sonnet – מהיר וחסכוני', price: [2, 10, 2.5, 0.2] }, opus: { id: 'claude-opus-5-5', name: 'Opus – מדויק יותר, כפול במחיר', price: [4, 20, 5, 0.4] } };
 const CHUNK_WORDS = 1300, CONC = 3;
@@ -431,8 +431,8 @@ function cardsOnMerge(fromId, toId, off) { for (const c of P.cards || []) if (c.
 
 /* ---------- התמלול הגולמי ---------- */
 const nrm = w => w.replace(/[֑-ׇ"'״׳.,:;!?()\-–]/g, '');
-function rawView(pid, card) {
-  const p = para(pid); const cl = P.cl; if (!cl) return;
+async function rawView(pid, card) {
+  const p = para(pid); const cl = P.cl || await lecRaw(pid); if (!cl) { toast('אין תמלול גולמי שמור לקטע הזה'); return; }
   let ci = p?.ck ?? 0;
   const show = () => {
     const raw = cl.chunks[ci].raw; const lines = raw.split('\n');
@@ -505,4 +505,178 @@ async function createFromRaw(w, title) {
 }
 async function resumeCleaning() {                                  // אחרי רענון: ממשיכים ניקוי שהתחיל במכשיר הזה
   for (const p of await DB.all()) if (p.cl && p.cl.status === 'run' && p.cl.dev === DEV_ID && !Clean.running.has(p.id)) runCleaning(p.id);
+  await resumeLectures();
 }
+
+/* ---------- סדרה: כמה שיעורים בפרויקט אחד, וכל אחד מתנקה לבד ----------
+   שיעור = כותרת # שמתחילה במילה "שיעור", וכל מה שמתחתיה עד הכותרת הבאה.
+   המצב נשמר ב־P.lec[מזהה הכותרת]; התמלול הגולמי והקטעים שכבר נוקו נשמרים ברשומה נפרדת (__raw_…) כדי לא להכביד על הפרויקט.
+   הטקסט הגולמי מוחלף רק כשכל הקטעים מוכנים, ולכן עצירה באמצע לא משאירה שיעור חצי נקי. */
+const lecName = t => (/^\s*#(?!#)\s*(שיעור(?![א-ת]).*)$/.exec(t) || [])[1] || '';
+const isLec = (hid, txt) => !P?.cl && !!(P?.lec?.[hid] || lecName(txt));
+const lecKey = (id, hid) => id + ':' + hid;
+const isMeta = t => /https?:\/\//.test(t) && words(t).length < 40;
+function lecSpan(p, hid) {                                          // [תחילה, סוף) של גוף השיעור, אחרי שורת הפרטים
+  const L = p.paras, i = L.findIndex(x => x.id === hid); if (i < 0) return null;
+  let a = i + 1, b = a;
+  while (b < L.length && hLevel(ptext(L[b])) !== 1) b++;
+  if (a < b && isMeta(ptext(L[a]))) a++;
+  return { a, b };
+}
+function lecOf(pid) {                                               // הכותרת הראשית שמעל הפסקה
+  let h = null; for (const p of P.paras) { if (hLevel(ptext(p)) === 1) h = p.id; if (p.id === pid) return h; } return null;
+}
+function speakers(lines) {                                          // תוויות דוברים שחוזרות בתחילת שורה
+  const m = new Map(); for (const l of lines) { const x = l.match(/^([^:.,!?"]{2,24}):\s/); if (x) m.set(x[1].trim(), (m.get(x[1].trim()) || 0) + 1); }
+  return [...m].filter(x => x[1] > 2).map(x => x[0]);
+}
+const TALK_RULE = `
+
+שים לב: הקטע הוא מתוך שיחה או ריאיון, והדובר השני הוא בן שיח ולא קהל. במקום כלל 1 (דוברים וקהל) נוהגים כך:
+- שומרים את חילופי הדברים. כל תור מתחיל בפסקה חדשה ובשם הדובר ונקודתיים, בשמות שמופיעים בתמלול ("הרב:", "המראיין:"). תור ארוך אפשר לחלק לפסקאות, והשם מופיע רק בראשונה.
+- דברי בן השיח נשארים, גם כשהוא מאריך, ומנקים אותם באותה דרך. אסור להכניס את דבריו לתוך דברי הרב.
+- אם אין שמות בתמלול, מזהים מי מדבר לפי התוכן: "הרב:" לרב שמשיב או מלמד, "בן השיח:" לאחר. כשלא ברור מי אמר, מסמנים את תחילת הדברים כספק בפענוח.
+- הערות אישור קצרות שקוטעות דיבור ("כן", "נכון", "אוקיי") נמחקות בלי סימון.`;
+
+function lecPutP(id, fn, redraw) {                                  // כמו mutate, בלי לצייר מחדש את העורך בכל קטע
+  Clean.chain = Clean.chain.then(async () => {
+    if (P && P.id === id) { if (redraw) syncEd(); fn(P); if (redraw) edSig = ''; save(); if (redraw) render(); else lecBars(); return; }
+    const p = await DB.get(id); if (!p) return; fn(p); p.updated = Date.now(); await DB.put(p);
+  }).catch(e => console.error(e));
+  return Clean.chain;
+}
+function lecCost(w, model) {                                        // הערכה גסה לפי מספר המילים
+  const pr = (AI_MODELS[model] || AI_MODELS.sonnet).price; return (w * 3.6 * pr[0] + w * 3.3 * pr[1] + Math.ceil(w / CHUNK_WORDS) * 5000 * pr[3]) / 1e6;
+}
+function lecDialog(hid) {
+  syncEd(); const s = lecSpan(P, hid), h = para(hid); if (!s || !h) return;
+  const body = P.paras.slice(s.a, s.b), lines = body.map(ptext), w = body.reduce((n, p) => n + pWords(p), 0), name = hName(ptext(h));
+  if (w < 30) { toast('אין מתחת לכותרת הזאת טקסט לניקוי'); return; }
+  if (body.some(p => hLevel(ptext(p)))) { toast('בשיעור הזה כבר יש חוליות (##). ניקוי מחליף את כל הטקסט, ולכן צריך להסיר אותן קודם'); return; }
+  const sp = speakers(lines), talk = sp.length > 1 || /(^|\s)(עם|מול) /.test(name);
+  const d = dlg(`<h2>ניקוי השיעור</h2><p class="lecnm">${esc(name)}</p>
+    <label for="lmodel">מודל</label><select id="lmodel">${Object.entries(AI_MODELS).map(([k, m]) => `<option value="${k}">${m.name}</option>`).join('')}</select>
+    <label class="ck"><input type="checkbox" id="ltalk"${talk ? ' checked' : ''}> שיחה עם בן שיח – לשמור מי אמר מה</label>
+    <p class="tmhelp">${fmt(w)} מילים, <span id="lcost"></span>. מתנקה רק השיעור הזה. הטקסט הגולמי יוחלף כשהכול מוכן, ויישמר לצד הנקי. מה שתערוך בשיעור הזה עד אז יוחלף גם הוא.</p>
+    <div class="row"><button class="btn pri" id="lgo">ניקוי</button><button class="btn" id="lno">ביטול</button></div>`);
+  const cst = () => { const c = lecCost(w, $('#lmodel', d).value); $('#lcost', d).textContent = `בסביבות $${c < 0.1 ? c.toFixed(2) : c.toFixed(1)}`; };
+  cst(); $('#lmodel', d).onchange = cst; $('#lno', d).onclick = closeDlg;
+  $('#lgo', d).onclick = async () => {
+    const model = $('#lmodel', d).value, tk = $('#ltalk', d).checked; closeDlg();
+    if (!Sync.key) { toast('כדי לנקות צריך לחבר סנכרון'); syncDialog(); return; }
+    await lecStart(hid, model, tk);
+  };
+}
+async function lecStart(hid, model, talk) {
+  syncEd(); const s = lecSpan(P, hid); if (!s || P.lec?.[hid]?.status === 'run') return;
+  const id = P.id, body = P.paras.slice(s.a, s.b), raw = body.map(ptext).join('\n');
+  if (badText(raw)) { toast('הטקסט משובש בקידוד'); return; }
+  const rid = `__raw_${id}_${hid}`;
+  await DB.put({ id: rid, title: '', updated: Date.now(), raw, out: {} });
+  (P.lec ||= {})[hid] = { status: 'run', model, talk, dev: DEV_ID, rid, words: body.reduce((n, p) => n + pWords(p), 0), pids: body.map(p => p.id),
+    usage: { in: 0, out: 0, cw: 0, cr: 0 }, sizes: chunkRaw(raw).map(r => r.length), ok: [] };
+  await save(true); requestPersist(); lecBars(); runLecture(id, hid);
+}
+async function runLecture(id, hid) {
+  const key = lecKey(id, hid); if (Clean.running.has(key)) return; Clean.running.add(key); Clean.prog[key] = {};
+  let fatal = null; const get = async () => (await peek(id))?.lec?.[hid];
+  try {
+    const L = await get(); if (!L?.sizes) return;
+    const rec = await lecRec(L);
+    if (!rec) { await lecPutP(id, p => { const x = p.lec[hid]; x.status = 'err'; x.msg = 'התמלול הגולמי עוד לא הגיע למכשיר הזה'; }); return; }
+    const out = (rec.out ||= {});
+    const system = buildSystem((await Terms.load()).terms), C = chunkRaw(rec.raw), N = C.length;
+    await lecPutP(id, p => { const x = p.lec[hid]; x.status = 'run'; x.dev = DEV_ID; x.ok = Object.keys(out).map(Number); delete x.msg; });
+    const queue = C.map((c, i) => i).filter(i => !out[i]); let next = 0;
+    const one = async i => {
+      const before = i ? words(C[i - 1]).slice(-120).join(' ') : '', after = i < N - 1 ? words(C[i + 1]).slice(0, 50).join(' ') : '';
+      const user = `${before ? `<before>\n${before}\n</before>\n\n` : ''}<chunk n="${i + 1}" of="${N}">\n${C[i]}\n</chunk>${after ? `\n\n<after>\n${after}\n</after>` : ''}\n\nנקה את הקטע שבתוך <chunk> לפי ההנחיות.${L.talk ? TALK_RULE : ''}`;
+      let last;
+      for (let a = 0; a < 4; a++) {
+        try {
+          const res = await callAI({ model: AI_MODELS[L.model]?.id || AI_MODELS.sonnet.id, system, user, onDelta: n => { if (Clean.prog[key]) Clean.prog[key][i] = n; lecSoon(); } });
+          if (res.stop === 'max_tokens') throw new Error('הקטע נקטע באמצע');
+          const got = parseOut(res.text); if (!got.paras.length) throw new Error('תשובה ריקה');
+          for (const t of got.terms) await Terms.add(t[0], t[1], 's');
+          out[i] = got.paras; rec.updated = Date.now(); await DB.put(clone(rec));
+          await lecPutP(id, p => { const x = p.lec?.[hid]; if (!x?.sizes) return; x.ok = Object.keys(out).map(Number); const u = res.usage || {}, U = x.usage;
+            U.in += u.input_tokens || 0; U.out += u.output_tokens || 0; U.cw += u.cache_creation_input_tokens || 0; U.cr += u.cache_read_input_tokens || 0; });
+          return;
+        } catch (e) { if (e instanceof Fatal) throw e; if (e.fatal) throw new Fatal('הבקשה נדחתה: ' + e.fatal); last = e; await new Promise(r => setTimeout(r, 2000 * (a + 1) ** 2)); }
+      }
+      throw last;
+    };
+    const worker = async () => { while (!fatal && next < queue.length) { const i = queue[next++]; try { await one(i); } catch (e) { if (e instanceof Fatal) fatal = e; else console.error(e); } } };
+    await Promise.all(Array.from({ length: Math.min(CONC, queue.length) }, worker));
+    if (C.every((c, i) => out[i])) {
+      let ok = false; await lecPutP(id, p => { if (p.lec?.[hid]?.sizes) ok = lecFinish(p, hid, C.map((c, i) => out[i])); }, true);
+      if (ok) { delete rec.out; rec.updated = Date.now(); await DB.put(clone(rec)); }
+      toast(ok ? 'השיעור נקי' : 'הכותרת של השיעור נמחקה, ולכן הטקסט הנקי לא הוכנס');
+    } else {
+      await lecPutP(id, p => { const x = p.lec[hid]; x.status = 'err'; x.msg = fatal ? fatal.message : 'חלק מהקטעים לא נוקו'; });
+      toast(fatal ? fatal.message : 'חלק מהקטעים לא נוקו – אפשר להמשיך');
+    }
+  } finally { Clean.running.delete(key); delete Clean.prog[key]; lecBars(); }
+}
+function lecFinish(p, hid, out) {                                      // מחליף את הגולמי בנקי; הכותרת ושורת הפרטים נשארות
+  const L = p.lec[hid], drop = new Set(L.pids), h = p.paras.findIndex(x => x.id === hid);
+  if (h < 0) { L.status = 'err'; L.msg = 'הכותרת נמחקה'; return false; }
+  p.paras = p.paras.filter(x => !drop.has(x.id)); p.cards = (p.cards || []).filter(c => !drop.has(c.pid));
+  const add = [];
+  out.forEach((ps, i) => ps.forEach(x => {
+    const np = { id: uid(), t: 'p', html: esc(x.text), ck: i }; if (x.q) np.q = true; add.push(np);
+    for (const k of x.cards) p.cards.push({ id: uid(), pid: np.id, k: k.k, s: k.s, e: k.e, a: x.text.slice(k.s, k.e), heard: k.heard || '', note: k.note || '', end: k.end || undefined, st: null });
+  }));
+  p.paras.splice(lecSpan(p, hid).a, 0, ...add);
+  L.status = 'done'; L.ended = Date.now(); delete L.sizes; delete L.ok; delete L.pids; delete L.msg;
+  return true;
+}
+const lecRec = async L => { const r = await DB.get(L.rid) || (Sync.key ? await Sync.fetchOne(L.rid).catch(() => null) : null); return r?.raw ? r : null; };
+async function lecRaw(pid) {
+  const L = P.lec?.[lecOf(pid)]; if (!L) return null;
+  const r = await lecRec(L);
+  return r?.raw ? { raw: r.raw, chunks: chunkRaw(r.raw).map(x => ({ raw: x })) } : null;
+}
+async function lecRestore(hid) {                                    // חזרה לטקסט הגולמי
+  if ([...Clean.running].some(k => k.startsWith(P.id + ':'))) { toast('שיעור אחר בסדרה מתנקה עכשיו. אפשר להחזיר כשיסיים'); return; }
+  const r = await lecRaw(hid); if (!r) { toast('התמלול הגולמי לא נמצא במכשיר הזה'); return; }
+  syncEd();
+  withUndo('הטקסט הגולמי הוחזר', () => {
+    const s = lecSpan(P, hid), drop = new Set(P.paras.slice(s.a, s.b).map(p => p.id));
+    P.paras.splice(s.a, s.b - s.a, ...r.raw.split('\n').filter(Boolean).map(t => ({ id: uid(), t: 'p', html: esc(t) })));
+    P.cards = (P.cards || []).filter(c => !drop.has(c.pid)); delete P.lec[hid];
+  });
+}
+async function resumeLectures() {
+  for (const p of await DB.all()) for (const [hid, L] of Object.entries(p.lec || {})) if (L.status === 'run' && L.dev === DEV_ID) runLecture(p.id, hid);
+}
+let lecT; function lecSoon() { if (!lecT) lecT = setTimeout(() => { lecT = null; lecBars(); }, 400); }
+function lecBars() {                                                // שורת המצב שבתוך הכותרת של כל שיעור
+  const box = $('#lecs'), col = $('#col'); if (!box || !col || !P) return;
+  const heads = $$('#ed > p.lec'), top = col.getBoundingClientRect().top, seen = new Set();
+  const open = {}; if (heads.length) { let h = null; const own = {}; for (const p of P.paras) { if (p.t === 'h' && hLevel(ptext(p)) === 1) h = p.id; own[p.id] = h; } for (const c of openCards()) open[own[c.pid]] = (open[own[c.pid]] || 0) + 1; }
+  for (const b of heads) {
+    const hid = b.dataset.id, L = P.lec?.[hid], n = open[hid] || 0; seen.add(hid);
+    let el = box.querySelector(`[data-lec="${hid}"]`); if (!el) { el = document.createElement('div'); el.className = 'lecbar'; el.dataset.lec = hid; box.append(el); }
+    let h;
+    if (L?.status === 'done') h = `<b class="ok">נקי</b>${n ? `<button class="btn pri" data-l="cards">${n} כרטיסי הכרעה</button>` : ''}<button class="lnk" data-l="raw">התמלול הגולמי</button><button class="lnk" data-l="back">חזרה לגולמי</button>`;
+    else if (L?.sizes) {
+      const mine = Clean.running.has(lecKey(P.id, hid)), pr = Clean.prog[lecKey(P.id, hid)] || {}, N = L.sizes.length;
+      const dn = L.sizes.reduce((s, c, i) => s + (L.ok.includes(i) ? 1 : Math.min(.95, (pr[i] || 0) / (c * .85))), 0), pct = Math.round(dn / N * 100);
+      h = mine ? `<span class="spin"></span><span>מנקה… ${pct}%</span>` : `<span>${L.status === 'run' && L.dev !== DEV_ID ? 'הניקוי רץ במכשיר אחר' : esc(L.msg || 'הניקוי נעצר')}, ${pct}%</span><button class="btn pri" data-l="go">להמשיך</button>`;
+    } else h = `<span>גולמי</span><button class="btn pri" data-l="new">ניקוי השיעור</button>`;
+    if (el._h !== h) { el.innerHTML = h; el._h = h; }
+    const r = b.getBoundingClientRect(); const cr = col.getBoundingClientRect(); el.style.top = (r.bottom - top - 42) + 'px'; el.style.right = (cr.right - r.right + 21) + 'px'; el.style.left = (r.left - cr.left + 12) + 'px';
+  }
+  for (const el of [...box.children]) if (!seen.has(el.dataset.lec)) el.remove();
+  box.onmousedown = e => e.preventDefault();
+  box.onclick = e => {
+    const a = e.target.closest('[data-l]')?.dataset.l, hid = e.target.closest('[data-lec]')?.dataset.lec; if (!a) return;
+    if (a === 'new') lecDialog(hid);
+    if (a === 'go') { if (!Sync.key) { syncDialog(); return; } runLecture(P.id, hid); }
+    if (a === 'raw') rawView(hid);
+    if (a === 'back') lecRestore(hid);
+    if (a === 'cards') { const c = cardOrder().find(c => lecOf(c.pid) === hid); if (c) { Clean.review = true; const row = $(`#ed [data-id="${c.pid}"]`); row?.scrollIntoView({ block: 'center' }); setTimeout(() => openCard(c.id), 60); } }
+  };
+}
+document.fonts?.ready.then(() => lecBars());

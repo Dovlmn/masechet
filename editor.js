@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-23.65';
+const EDITOR_V = '2026-12-25.66';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -284,7 +284,7 @@ function fontMenu(btn) {
 }
 function blockHTML(p) {
   const t = ptext(p), l = hLevel(t);
-  return `<p class="para${l ? ' h' + l : ''}${p.q && !l ? ' q' : ''}" data-id="${p.id}"${p.ck != null ? ` data-ck="${p.ck}"` : ''}>${p.html || '<br>'}</p>`;
+  return `<p class="para${l ? ' h' + l : ''}${l === 1 && isLec(p.id, t) ? ' lec' : ''}${p.q && !l ? ' q' : ''}" data-id="${p.id}"${p.ck != null ? ` data-ck="${p.ck}"` : ''}>${p.html || '<br>'}</p>`;
 }
 function renderEditor() {
   view.mode = 'read';
@@ -304,11 +304,11 @@ function renderEditor() {
     </div>
     ${findbarHTML('')}
     <div id="ed" class="ed" contenteditable="true" dir="rtl" spellcheck="false">${P.paras.filter(p => !p.del).map(blockHTML).join('') || '<p class="para"><br></p>'}</div>
-    <div id="gut" class="gut"></div>`;
+    <div id="gut" class="gut"></div><div id="lecs" class="lecs"></div>`;
   edSig = P.paras.filter(p => !p.del).map(p => p.id + '\u0001' + p.html + (p.q ? 'q' : '')).join('\u0002');
   const ed = $('#ed');
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch {}
-  ed.addEventListener('input', () => { tidyBlocks(); clearTimeout(edT); edT = setTimeout(() => { syncEd(); renderSide(); clBar(); decorateCards(); markNotes(); if (FS.open && !FS.p) findRun(false); }, 300); autocomplete(); });
+  ed.addEventListener('input', () => { tidyBlocks(); clearTimeout(edT); edT = setTimeout(() => { syncEd(); renderSide(); clBar(); decorateCards(); lecBars(); markNotes(); if (FS.open && !FS.p) findRun(false); }, 300); autocomplete(); });
   ed.addEventListener('keydown', edKey);
   ed.addEventListener('paste', edPaste);
   ed.addEventListener('blur', () => { setTimeout(() => { if (!$('#ac')?.matches(':hover')) closeAC(); }, 150); syncEd(); });
@@ -328,7 +328,7 @@ function renderEditor() {
   };
   ed.addEventListener('scroll', positionGut);
   applyPref();
-  wcLine(); clBar(); decorateCards(); markNotes();
+  wcLine(); clBar(); decorateCards(); markNotes(); lecBars();
   wireFind('');
 }
 const findbarHTML = p => `<div class="findbar" id="${p}findbar" hidden><input id="${p}fq" type="text" placeholder="חיפוש בטקסט" autocomplete="off" spellcheck="false"><span class="fcnt" id="${p}fcnt"></span><button data-fp class="ico" title="הקודם (Shift+Enter)" aria-label="הקודם">▲</button><button data-fn class="ico" title="הבא (Enter)" aria-label="הבא">▼</button><button data-fx class="ico" title="סגירה (Esc)" aria-label="סגירת החיפוש">✕</button></div>`;
@@ -429,6 +429,7 @@ function tidyBlocks() {                                             // מחלק�
   const groups = new Map();
   for (const b of ed.children) {
     const l = hLevel(b.textContent);
+    b.classList.toggle('lec', l === 1 && isLec(b.dataset.id, b.textContent));
     b.classList.add('para'); b.classList.toggle('h1', l === 1); b.classList.toggle('h2', l === 2);
     if (l) b.classList.remove('q');
     if (!b.dataset.id) b.dataset.id = uid();
@@ -648,6 +649,7 @@ function decorateCards() {
   positionGut();
 }
 function positionGut() {
+  lecBars();
   const gut = $('#gut'), col = $('#col'); if (!gut || !col) return;
   const base = col.getBoundingClientRect().top;
   for (const d of gut.children) { const b = $(`#ed [data-id="${d.dataset.for}"]`); if (b) d.style.top = (b.getBoundingClientRect().top - base + 6) + 'px'; }

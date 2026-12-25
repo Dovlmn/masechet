@@ -602,3 +602,15 @@ li.pre .nm{font-weight:400!important;font-style:italic;color:var(--mute)}
 .dbar .ico{padding:4px 9px;display:inline-flex;align-items:center}
 
 .draft>.findbar{margin:-8px 22px 14px;top:58px}
+
+/* ---------- סדרה: שורת מצב בתוך הכותרת של כל שיעור ---------- */
+.ed p.lec{padding:14px 16px 52px;font-size:24px;border-inline-start:5px solid var(--accent)}
+.ed p.lec:not(:first-child){margin-top:3em}
+.lecs{position:absolute;inset-inline:0;top:0;height:0;pointer-events:none}
+.lecbar{position:absolute;height:34px;display:flex;align-items:center;gap:12px;font-family:var(--sans);font-size:14px;color:var(--ink2);pointer-events:none;white-space:nowrap}
+.lecbar button{pointer-events:auto}
+.lecbar button{flex:none}.lecbar>span:not(.spin){overflow:hidden;text-overflow:ellipsis;min-width:0}
+.lecbar .btn{padding:4px 12px;font-size:14px}
+.lecbar .ok{color:var(--accent)}
+.lecnm{margin:0 0 8px;font-weight:600}
+@media (max-width:640px){.lecbar{gap:9px;font-size:13px}.lecbar .btn{padding:4px 9px;font-size:13px}.ed p.lec{font-size:21px}}
