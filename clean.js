@@ -1,6 +1,6 @@
 /* מסכת – ניקוי תמלול גולמי עם Claude, כרטיסי הכרעה ובנק מונחים */
 'use strict';
-const CLEAN_V = '2026-12-25.66';
+const CLEAN_V = '2026-12-25.67';
 
 const AI_MODELS = { sonnet: { id: 'claude-sonnet-5-5', name: 'Sonnet – מהיר וחסכוני', price: [2, 10, 2.5, 0.2] }, opus: { id: 'claude-opus-5-5', name: 'Opus – מדויק יותר, כפול במחיר', price: [4, 20, 5, 0.4] } };
 const CHUNK_WORDS = 1300, CONC = 3;
@@ -505,7 +505,7 @@ async function createFromRaw(w, title) {
 }
 async function resumeCleaning() {                                  // אחרי רענון: ממשיכים ניקוי שהתחיל במכשיר הזה
   for (const p of await DB.all()) if (p.cl && p.cl.status === 'run' && p.cl.dev === DEV_ID && !Clean.running.has(p.id)) runCleaning(p.id);
-  await resumeLectures();
+  await resumeLectures(); await resumeTopics();
 }
 
 /* ---------- סדרה: כמה שיעורים בפרויקט אחד, וכל אחד מתנקה לבד ----------
@@ -549,6 +549,7 @@ function lecCost(w, model) {                                        // הערכ�
   const pr = (AI_MODELS[model] || AI_MODELS.sonnet).price; return (w * 3.6 * pr[0] + w * 3.3 * pr[1] + Math.ceil(w / CHUNK_WORDS) * 5000 * pr[3]) / 1e6;
 }
 function lecDialog(hid) {
+  if (Clean.running.has(tpKey(P.id))) { toast('החלוקה לנושאים רצה עכשיו. אפשר לנקות כשתסתיים'); return; }
   syncEd(); const s = lecSpan(P, hid), h = para(hid); if (!s || !h) return;
   const body = P.paras.slice(s.a, s.b), lines = body.map(ptext), w = body.reduce((n, p) => n + pWords(p), 0), name = hName(ptext(h));
   if (w < 30) { toast('אין מתחת לכותרת הזאת טקסט לניקוי'); return; }

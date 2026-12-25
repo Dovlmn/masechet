@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-25.66';
+const EDITOR_V = '2026-12-25.67';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -94,9 +94,9 @@ async function openProject2(id) {
   $('#pd').onclick = () => $('.proj').classList.add('drawer');
   $('#scrim').onclick = () => $('.proj').classList.remove('drawer');
   $('#px').onclick = () => {
-    const pop = openPop($('#px'), `<div class="menu"><button data-a="fl">Word – הטקסט כמו שהוא, עם הכותרות</button><button data-a="sk">Word – לפי השלד (כל נושא עם כל החומר שלו)</button>${draftParas().length ? '<button data-a="dr">Word – הטיוטה</button>' : ''}<button data-a="bk">גיבוי השיעור (קובץ)</button><hr><button data-a="tm">בנק מונחים</button>${P.cl ? '<button data-a="raw">התמלול הגולמי</button><button data-a="rawdl">הורדת התמלול הגולמי</button>' : ''}</div>`);
+    const pop = openPop($('#px'), `<div class="menu">${P.tp ? '<button data-a="lg">Word – שלד לוגי (נושאים וטיעונים)</button>' : ''}<button data-a="fl">Word – הטקסט כמו שהוא, עם הכותרות</button><button data-a="sk">Word – לפי השלד (כל נושא עם כל החומר שלו)</button>${draftParas().length ? '<button data-a="dr">Word – הטיוטה</button>' : ''}<button data-a="bk">גיבוי השיעור (קובץ)</button><hr><button data-a="tm">בנק מונחים</button>${P.cl ? '<button data-a="raw">התמלול הגולמי</button><button data-a="rawdl">הורדת התמלול הגולמי</button>' : ''}</div>`);
     pop.onclick = e => { const a = e.target.closest('button')?.dataset.a; closePop(); syncEd();
-      if (a === 'sk') exportSkeleton(); if (a === 'dr') exportDraft(); if (a === 'fl') exportFlow(); if (a === 'tm') termsDialog(); if (a === 'raw') rawView(null);
+      if (a === 'lg') exportLogic(); if (a === 'sk') exportSkeleton(); if (a === 'dr') exportDraft(); if (a === 'fl') exportFlow(); if (a === 'tm') termsDialog(); if (a === 'raw') rawView(null);
       if (a === 'rawdl') download(new Blob([P.raw || ''], { type: 'text/plain;charset=utf-8' }), `${P.title} – תמלול גולמי.txt`);
       if (a === 'bk') { download(new Blob([JSON.stringify({ app: 'masechet', v: APP_VERSION, projects: [P] })], { type: 'application/json' }), `${P.title}-גיבוי-${stamp()}.json`); localStorage.setItem('masechet.lastBackup', Date.now()); } };
   };
@@ -114,7 +114,7 @@ function render() {
   if (!P || !$('.ed2')) return;
   renderSide();
   const st = $('#main').scrollTop;
-  if (view.mode === 'topic' && view.topic) renderGather(view.topic); else renderEditor();
+  if (view.mode === 'topic' && view.topic) renderGather(view.topic); else if (view.mode === 'flow') renderFlow(); else if (view.mode === 'topics') renderTopics(); else renderEditor();
   $('#main').scrollTop = st;
   if (panes.m !== 'src' && !$('#draft')?.contains(document.activeElement)) renderDraft();
 }
@@ -288,7 +288,7 @@ function blockHTML(p) {
 }
 function renderEditor() {
   view.mode = 'read';
-  const col = $('#col');
+  const col = $('#col'); col.onclick = null;
   col.innerHTML = `<div class="edbar" id="edbar">
       <button data-h="1" title="נושא (# בתחילת שורה)"><b>#</b> נושא</button>
       <button data-h="2" title="חוליה (## בתחילת שורה)"><b>##</b> חוליה</button>
@@ -328,7 +328,7 @@ function renderEditor() {
   };
   ed.addEventListener('scroll', positionGut);
   applyPref();
-  wcLine(); clBar(); decorateCards(); markNotes(); lecBars();
+  wcLine(); clBar(); decorateCards(); markNotes(); modeBar(); lecBars();
   wireFind('');
 }
 const findbarHTML = p => `<div class="findbar" id="${p}findbar" hidden><input id="${p}fq" type="text" placeholder="חיפוש בטקסט" autocomplete="off" spellcheck="false"><span class="fcnt" id="${p}fcnt"></span><button data-fp class="ico" title="הקודם (Shift+Enter)" aria-label="הקודם">▲</button><button data-fn class="ico" title="הבא (Enter)" aria-label="הבא">▼</button><button data-fx class="ico" title="סגירה (Esc)" aria-label="סגירת החיפוש">✕</button></div>`;
@@ -450,7 +450,7 @@ function syncEd() {                                                 // מהמס�
   for (const b of ed.children) {
     const html = clean(b.innerHTML), txt = b.textContent, l = hLevel(txt);
     let p = old.get(b.dataset.id);
-    if (!p) { p = { id: b.dataset.id, t: 'p', lvl: 0, html: '', del: false, a: [], o: prev?.o ?? 0 }; if (prev && prev.ck != null) p.ck = prev.ck; }
+    if (!p) { p = { id: b.dataset.id, t: 'p', lvl: 0, html: '', del: false, a: [], o: prev?.o ?? 0 }; if (prev && prev.ck != null) p.ck = prev.ck; if (prev && P.tp?.as[prev.id]) P.tp.as[p.id] = [...P.tp.as[prev.id]]; }
     p.html = html; p.t = l ? 'h' : 'p'; p.lvl = l; p.del = false;
     if (b.classList.contains('q') && !l) p.q = true; else delete p.q;
     if (!txt.trim() && !html.replace(/<br>/g, '')) { prev = p; continue; }   // שורה ריקה לא נשמרת
@@ -557,26 +557,28 @@ function renderSide() {
   const sk = skeleton(), names = topicNames(), total = P.paras.reduce((a, p) => a + (p.t === 'p' ? pWords(p) : 0), 0);
   const rep = new Map(names.map(n => [normName(n.name), n.n]));
   side.innerHTML = `<div class="prog" id="prog" title="איפה אתה בשיעור"><div class="prog-l"><b id="progp">0%</b><span id="progw"></span></div><div class="prog-bar"><i id="progi"></i><span id="progm"></span></div></div>
-    <div class="sk-hd"><b>השלד</b><span>${fmt(total)} מילים</span></div>
+    <div class="sk-hd"><b>${isSeries(P) ? 'השיעורים' : 'השלד'}</b><span>${fmt(total)} מילים</span></div>
     ${sk.length && sk.some(t => t.h) ? '' : `<p class="sk-help">כותבים בתוך הטקסט שורה שמתחילה ב־<b>#</b> והיא נעשית נושא; <b>##</b> – חוליה בתוך הנושא. אפשר גם בכפתורים שמעל הטקסט, או Ctrl+1 / Ctrl+2. כל מה שמתחת לשורה שייך לנושא עד השורה הבאה.</p>`}
     <ol class="sk">${sk.map(t => {
       const n = t.h ? rep.get(normName(t.name)) : 0;
       return `<li class="${t.h ? '' : 'pre'}"><button class="sk-t" data-jump="${t.h ? t.h.id : t.paras[0]?.id || ''}"><span class="nm">${t.h ? esc(t.name || '(נושא בלי שם)') : 'לפני הנושא הראשון'}</span><span class="w">${fmt(t.w)}</span></button>${n > 1 ? `<button class="sk-rep" data-gather="${esc(t.name)}" title="הנושא מופיע ${n} פעמים – לחיצה מאספת את כל החומר">×${n}</button>` : ''}
         ${t.kids.length ? `<ol>${t.kids.map(k => `<li><button class="sk-k" data-jump="${k.h.id}"><span class="nm">${esc(k.name || '(חוליה בלי שם)')}</span><span class="w">${fmt(k.w)}</span></button></li>`).join('')}</ol>` : ''}</li>`;
     }).join('')}</ol>
-    ${names.length ? `<div class="sk-hd sk-hd2"><b>נושאים</b><span>לחיצה – כל החומר של הנושא במקום אחד</span></div>
+    ${isSeries(P) ? sideTopics() : names.length ? `<div class="sk-hd sk-hd2"><b>נושאים</b><span>לחיצה – כל החומר של הנושא במקום אחד</span></div>
     <div class="sk-names">${names.map(n => `<button data-gather="${esc(n.name)}" class="${view.mode === 'topic' && normName(view.topic) === normName(n.name) ? 'on' : ''}">${esc(n.name)}${n.n > 1 ? ` <i>×${n.n}</i>` : ''}</button>`).join('')}</div>` : ''}
     ${view.mode === 'topic' ? '<button class="btn sk-back" data-back>חזרה לטקסט</button>' : ''}`;
   updProg(progPid || scrollPid());
   $('#prog', side).onclick = e => {                                  // לחיצה על הסרגל – קפיצה לאותו מקום בשיעור
     const r = $('.prog-bar', side).getBoundingClientRect(); const f = Math.max(0, Math.min(1, (r.right - e.clientX) / r.width));
     let total = 0; for (const p of P.paras) if (p.t === 'p') total += pWords(p);
-    let acc = 0; for (const p of P.paras) { if (p.t !== 'p') continue; acc += pWords(p); if (acc >= f * total) { if (view.mode !== 'read') go('read', null, p.id); else jumpTo(p.id); updProg(p.id); break; } }
+    let acc = 0; for (const p of P.paras) { if (p.t !== 'p') continue; acc += pWords(p); if (acc >= f * total) { if (view.mode === 'flow') rowTo(p.id); else if (view.mode === 'topics') setMode('flow', p.id); else if (view.mode !== 'read') go('read', null, p.id); else jumpTo(p.id); updProg(p.id); break; } }
   };
   side.onclick = e => {
     const j = e.target.closest('[data-jump]'), g = e.target.closest('[data-gather]');
     if (e.target.closest('[data-back]')) return go('read');
     if (g) return go('topic', g.dataset.gather);
+    const tt = e.target.closest('[data-topic]'); if (tt) return setMode('topics', null, tt.dataset.topic);
+    if (j && j.dataset.jump && (view.mode === 'flow' || view.mode === 'topics')) return setMode('flow', j.dataset.jump);
     if (j && j.dataset.jump) { if (view.mode !== 'read') go('read', null, j.dataset.jump); else jumpTo(j.dataset.jump); $('.proj').classList.remove('drawer'); }
   };
 }
@@ -595,10 +597,10 @@ function updProg(pid) {                                             // התקד�
 function scrollPid() {
   const m = $('#main')?.getBoundingClientRect(); if (!m) return null;
   const y = m.top + m.height * 0.35;
-  for (const b of $$('#ed > p')) { const r = b.getBoundingClientRect(); if (r.bottom > y) return b.dataset.id; }
+  for (const b of $$('#ed > p, #rd > p')) { const r = b.getBoundingClientRect(); if (r.bottom > y) return b.dataset.id; }
   return null;
 }
-document.addEventListener('scroll', e => { if (e.target.id === 'main' && $('#ed') && document.activeElement !== $('#ed')) { clearTimeout(updProg.t); updProg.t = setTimeout(() => updProg(scrollPid()), 120); } }, true);
+document.addEventListener('scroll', e => { if (e.target.id === 'main' && ($('#ed') || $('#rd')) && document.activeElement !== $('#ed')) { clearTimeout(updProg.t); updProg.t = setTimeout(() => updProg(scrollPid()), 120); } }, true);
 function markSide(pid) {
   updProg(pid);
   if (!pid || !$('#side')) return;
