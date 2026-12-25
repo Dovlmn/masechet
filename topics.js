@@ -2,7 +2,7 @@
    שלבים: 1. כל שיעור מחולק ליחידות רעיון  2. מכל היחידות של הסדרה נבנית רשימת נושאים  3. לכל נושא נכתב טיעון מתוך הפסקאות שלו.
    התוצאה ב־P.tp = {status, model, topics:[{id,name,claim}], as:{מזהה פסקה: [מזהי נושאים]}, usage}. תוצאות הביניים ברשומה __tp_… עד הסיום. */
 'use strict';
-const TOPICS_V = '2026-12-25.67';
+const TOPICS_V = '2026-12-25.68';
 const TP_BLOCK = 5000, TP_MAX = 35000;
 const tpKey = id => 'tp:' + id, tpRid = id => '__tp_' + id;
 const isSeries = p => !!p && !p.cl && (p.paras || []).filter(x => lecName(ptext(x))).length > 1;
@@ -110,11 +110,28 @@ function tpParseTopics(text, n) {
   const T = topics.filter(t => t.name && t.u.length); if (!T.length) throw new Error('לא התקבלו נושאים');
   return T;
 }
-async function tpStart(model) {
+function tpHeir(p, drop) {                                          // ניקוי שיעור אחרי החלוקה: כל פסקה נקייה יורשת את הנושאים של הגולמית הקרובה לה
+  if (!p.tp) return () => {};
+  const bag = x => new Set(words(ptext(x)).map(nrm).filter(w => w.length > 2)), raw = p.paras.filter(x => drop.has(x.id) && p.tp.as[x.id]).map(x => ({ as: p.tp.as[x.id], w: bag(x), n: pWords(x) }));
+  let c = 0; for (const r of raw) { r.at = c + r.n / 2; c += r.n; } const total = c || 1;
+  return add => {
+    const all = add.reduce((a, x) => a + pWords(x), 0) || 1; let d = 0;
+    for (const x of add) {
+      const n = pWords(x), at = (d + n / 2) / all, w = bag(x); d += n; let best = null, bs = -1;
+      for (const r of raw) { let k = 0; for (const q of w) if (r.w.has(q)) k++; const s = k / Math.sqrt(w.size + 1) - Math.abs(r.at / total - at) * 6; if (s > bs || !best) { bs = s; best = r; } }
+      if (best) p.tp.as[x.id] = [...best.as];
+    }
+    for (const id of drop) delete p.tp.as[id];
+  };
+}
+async function tpStart(model, claimsOnly) {
   syncEd(); const id = P.id, blocks = [];
   tpLectures(P).forEach((l, li) => { let cur = null, n = 0; for (const x of l.paras) { const w = pWords(x); if (!cur || n + w > TP_BLOCK) { cur = { l: li, name: l.name, p: [] }; blocks.push(cur); n = 0; } cur.p.push(x.id); n += w; } });
   await DB.put({ id: tpRid(id), title: '', updated: Date.now(), model, blocks, units: {}, claims: {}, topics: null, usage: { in: 0, out: 0, cw: 0, cr: 0 } });
-  P.tpj = { status: 'run', dev: DEV_ID };                            // החלוקה הקודמת נשארת עד שהחדשה מוכנה
+  if (claimsOnly) {                                                  // החלוקה קיימת; חסרים רק הטיעונים
+    const r = await DB.get(tpRid(id)); r.only = true; r.topics = tpData().T.map(t => ({ id: t.id, name: t.name, p: t.rows.map(x => x.p.id), u: [] })).filter(t => t.p.length); await DB.put(r);
+  }
+  P.tpj = { status: 'run', dev: DEV_ID, only: !!claimsOnly };        // החלוקה הקודמת נשארת עד שהחדשה מוכנה
   await save(true); requestPersist(); tpDraw(); runTopics(id);
 }
 async function runTopics(id) {
@@ -122,16 +139,16 @@ async function runTopics(id) {
   const put = fn => lecPutP(id, fn).then(tpDraw); let rec;
   try {
     rec = await lecRec2(tpRid(id)); if (!rec?.blocks) throw new Error('נתוני החלוקה עוד לא הגיעו למכשיר הזה');
-    await put(p => { p.tpj = { status: 'run', dev: DEV_ID }; });
+    await put(p => { p.tpj = { status: 'run', dev: DEV_ID, only: !!rec.only }; });
     const txt = new Map((await peek(id)).paras.map(x => [x.id, ptext(x)])), wd = pid => words(txt.get(pid) || '').length;
     const keep = async () => { rec.updated = Date.now(); await DB.put(clone(rec)); }, info = Clean.prog[key];
     const B = rec.blocks; info.step = 1; info.n = B.length; info.k = () => Object.keys(rec.units).length;
-    await tpPool(B.length, k => rec.units[k], async k => {
+    if (!rec.only) await tpPool(B.length, k => rec.units[k], async k => {
       const b = B[k], body = b.p.map((pid, i) => `[${i + 1}] ${txt.get(pid) || '(נמחק)'}`).join('\n');
       rec.units[k] = await tpAsk(key, 'a' + k, rec.model, TP_S1, `השיעור: ${b.name}\n\n${body}`, t => tpParseUnits(t, b.p), rec.usage); await keep(); tpSoon();
     });
-    const U = B.flatMap((b, k) => rec.units[k].map(u => ({ ...u, name: b.name }))).filter(u => u.t);
-    if (!U.length) throw new Error('לא נמצא בטקסט תוכן לחלוקה');
+    const U = rec.only ? [] : B.flatMap((b, k) => rec.units[k].map(u => ({ ...u, name: b.name }))).filter(u => u.t);
+    if (!rec.only && !U.length) throw new Error('לא נמצא בטקסט תוכן לחלוקה');
     info.step = 2; tpDraw();
     if (!rec.topics) {
       let last = '', list = ''; U.forEach((u, i) => { if (u.name !== last) { list += `\n${u.name}\n`; last = u.name; } list += `u${i + 1} (${u.p.reduce((a, x) => a + wd(x), 0)} מילים): ${u.t}\n`; });
@@ -143,33 +160,33 @@ async function runTopics(id) {
     const lec = new Map(); for (const b of B) for (const x of b.p) lec.set(x, b.name);
     await tpPool(T.length, k => rec.claims[k], async k => {
       const t = T[k]; let body = '', last = '', n = 0; const rest = [];
-      for (const x of t.p) { n += wd(x); if (n > TP_MAX) { rest.push(x); continue; } const l = lec.get(x); if (l !== last) { body += `\n== ${l} ==\n`; last = l; } body += (txt.get(x) || '') + '\n'; }
+      for (const x of t.p) { n += wd(x); if (n > TP_MAX && !rec.only) { rest.push(x); continue; } const l = lec.get(x); if (l !== last) { body += `\n== ${l} ==\n`; last = l; } body += (txt.get(x) || '') + '\n'; }
       if (rest.length) { const R = new Set(rest); body += '\n== תמצית יתר החומר של הנושא ==\n' + t.u.map(i => U[i]).filter(u => u.p.some(x => R.has(x))).map(u => u.t).join('\n'); }
       rec.claims[k] = await tpAsk(key, 'c' + k, rec.model, TP_S3, `הנושא: ${t.name}\n\nכל הנושאים בשלד, לפי הסדר:\n${T.map((x, i) => `${i + 1}. ${x.name}`).join('\n')}\n\nהפסקאות ששויכו לנושא:\n${body}`,
         s => { const c = s.trim().split(/\n+/).map(x => x.replace(/\*\*/g, '').replace(/^#+\s*/, '').trim()).filter(Boolean); if (words(c.join(' ')).length < 15) throw new Error('תשובה ריקה'); return c; }, rec.usage); await keep(); tpSoon();
     });
-    const as = {}; for (const b of B) for (const x of b.p) as[x] = []; for (const t of T) for (const x of t.p) as[x].push(t.id);
+    const as = {}; for (const b of B) for (const x of b.p) as[x] = []; for (const t of T) for (const x of t.p) (as[x] ||= []).push(t.id);
     await put(p => { p.tp = { model: rec.model, at: Date.now(), topics: T.map((t, k) => ({ id: t.id, name: t.name, claim: rec.claims[k] })), as, usage: rec.usage }; delete p.tpj; });
     await DB.del(tpRid(id)); if (P?.id === id) { renderSide(); if (view.mode === 'topics') { view.topic = null; render(); } } toast('החלוקה לנושאים והטיעונים מוכנים');
   } catch (e) {
-    console.error(e); await put(p => { p.tpj = { status: 'err', dev: DEV_ID, msg: e.message }; }); toast(e.message);
+    console.error(e); await put(p => { p.tpj = { status: 'err', dev: DEV_ID, msg: e.message, only: !!rec?.only }; }); toast(e.message);
   } finally { Clean.running.delete(key); delete Clean.prog[key]; tpDraw(); }
 }
 const lecRec2 = async rid => await DB.get(rid) || (Sync.key ? await Sync.fetchOne(rid).catch(() => null) : null);
 async function resumeTopics() { for (const p of await DB.all()) if (p.tpj?.status === 'run' && p.tpj.dev === DEV_ID) runTopics(p.id); }
 
-function tpDialog() {
+function tpDialog(only) {
   syncEd(); const W = tpWords(P), L = tpLectures(P);
   if (W < 300) { toast('אין מספיק טקסט לחלוקה'); return; }
   if ([...Clean.running].some(k => k.startsWith(P.id + ':'))) { toast('שיעור בסדרה מתנקה עכשיו. מחלקים לנושאים אחרי שיסיים'); return; }
   const raw = L.filter(l => P.lec?.[l.id]?.status !== 'done').length;
-  const d = dlg(`<h2>${P.tp ? 'חלוקה מחדש לנושאים' : 'חלוקה לנושאים'}</h2><label for="tmodel">מודל</label><select id="tmodel">${Object.entries(AI_MODELS).reverse().map(([k, m]) => `<option value="${k}">${m.name}</option>`).join('')}</select>
-    <p class="tmhelp">${L.length} שיעורים, ${fmt(W)} מילים, <span id="tcost"></span>. Claude קורא את כל הסדרה, קובע נושאים, משייך אליהם את הפסקאות וכותב טיעון לכל נושא. הטקסט עצמו לא משתנה.${P.tp ? ' החלוקה הקיימת תוחלף כשהחדשה תהיה מוכנה.' : ''}</p>
-    ${raw ? `<p class="tpwarn">${raw === L.length ? 'השיעורים עוד לא נוקו.' : raw === 1 ? 'שיעור אחד עוד לא נוקה.' : `${raw} שיעורים עוד לא נוקו.`} ניקוי שייעשה אחרי החלוקה מחליף את הפסקאות, ואז צריך לחלק שוב ולשלם שוב.</p>` : ''}
-    <div class="row"><button class="btn pri" id="tgo">${raw ? 'לחלק בכל זאת' : 'לחלק לנושאים'}</button><button class="btn" id="tno">ביטול</button></div>`);
-  const cst = () => { const pr = AI_MODELS[$('#tmodel', d).value].price; const c = (W * 3.6 * 2.3 * pr[0] + (W * .6 + 10000) * pr[1]) / 1e6; $('#tcost', d).textContent = `בסביבות $${c.toFixed(1)}`; };
+  const d = dlg(`<h2>${only ? 'כתיבת הטיעונים' : P.tp ? 'חלוקה מחדש לנושאים' : 'חלוקה לנושאים'}</h2><label for="tmodel">מודל</label><select id="tmodel">${Object.entries(AI_MODELS).reverse().map(([k, m]) => `<option value="${k}">${m.name}</option>`).join('')}</select>
+    <p class="tmhelp">${L.length} שיעורים, ${fmt(W)} מילים, <span id="tcost"></span>. ${only ? 'החלוקה לנושאים נשארת כמו שהיא. Claude קורא את הפסקאות של כל נושא וכותב מהן טיעון מגובש.' : 'Claude קורא את כל הסדרה, קובע נושאים, משייך אליהם את הפסקאות וכותב טיעון לכל נושא. הטקסט עצמו לא משתנה.'}${P.tp && !only ? ' החלוקה הקיימת תוחלף כשהחדשה תהיה מוכנה.' : ''}</p>
+    ${raw ? `<p class="tpwarn">${raw === L.length ? 'השיעורים עוד לא נוקו.' : raw === 1 ? 'שיעור אחד עוד לא נוקה.' : `${raw} שיעורים עוד לא נוקו.`} ${only ? 'אפשר לכתוב את הטיעונים גם מהטקסט הגולמי. החלוקה עצמה תישמר גם אחרי ניקוי.' : 'החלוקה תישמר גם אחרי ניקוי, אבל מטקסט נקי היא מדויקת יותר.'}</p>` : ''}
+    <div class="row"><button class="btn pri" id="tgo">${only ? 'לכתוב' : 'לחלק לנושאים'}</button><button class="btn" id="tno">ביטול</button></div>`);
+  const cst = () => { const pr = AI_MODELS[$('#tmodel', d).value].price; const c = only ? (W * 3.6 * 1.1 * pr[0] + tpData().T.length * 900 * pr[1]) / 1e6 : (W * 3.6 * 2.3 * pr[0] + (W * .6 + 10000) * pr[1]) / 1e6; $('#tcost', d).textContent = `בסביבות $${c.toFixed(1)}`; };
   cst(); $('#tmodel', d).onchange = cst; $('#tno', d).onclick = closeDlg;
-  $('#tgo', d).onclick = () => { const m = $('#tmodel', d).value; closeDlg(); if (!Sync.key) { toast('כדי לחלק לנושאים צריך לחבר סנכרון'); syncDialog(); return; } tpStart(m); };
+  $('#tgo', d).onclick = () => { const m = $('#tmodel', d).value; closeDlg(); if (!Sync.key) { toast('כדי לחלק לנושאים צריך לחבר סנכרון'); syncDialog(); return; } tpStart(m, only); };
 }
 
 /* ---------- התצוגות: עריכה | קריאה | נושאים ---------- */
@@ -213,7 +230,7 @@ function tpData() {                                                 // נושא�
     i++; const as = P.tp.as[p.id]; if (!as) fresh++;
     for (const t of as?.length ? as.map(x => by.get(x)).filter(Boolean) : [rest]) { t.rows.push({ p, l, i }); t.w += pWords(p); if (!t.lecs.includes(l)) t.lecs.push(l); }
   }
-  return { T: [...by.values()], rest, fresh };
+  return { T: [...by.values()].filter(t => t.rows.length), rest, fresh };
 }
 const lecNo = l => l.name.match(/^שיעור\s+(\d+)/)?.[1] || l.name;
 const tpFrom = t => `${t.lecs.length === 1 ? 'שיעור' : 'שיעורים'} ${t.lecs.map(lecNo).join(', ')} · ${fmt(t.w)} מילים`;
@@ -222,7 +239,7 @@ function tpStatus() {
   const key = tpKey(P.id), pr = Clean.prog[key];
   if (Clean.running.has(key)) {
     const s = pr?.step || 1, k = pr?.k ? pr.k() : 0;
-    return `<div class="clrow"><span class="spin"></span><b>${['', 'קורא את השיעורים', 'קובע נושאים ומשייך', 'כותב את הטיעונים'][s]}…</b><span>שלב ${s} מתוך 3${s !== 2 && pr?.n ? ` · ${k} מתוך ${pr.n}` : ''}</span></div>`;
+    return `<div class="clrow"><span class="spin"></span><b>${['', 'קורא את השיעורים', 'קובע נושאים ומשייך', 'כותב את הטיעונים'][s]}…</b><span>${j.only ? '' : `שלב ${s} מתוך 3`}${s !== 2 && pr?.n ? ` ${j.only ? '' : '· '}${k} מתוך ${pr.n}` : ''}</span></div>`;
   }
   return `<div class="clrow"><b>${j.status === 'run' && j.dev !== DEV_ID ? 'החלוקה רצה במכשיר אחר' : 'החלוקה נעצרה'}</b><span>${esc(j.msg || '')}</span><button class="btn pri" data-tp="go">להמשיך</button></div>`;
 }
@@ -233,10 +250,11 @@ function renderTopics() {
   } else {
     const D = tpData(), k = D.T.findIndex(t => t.id === view.topic), t = view.topic === '-' ? D.rest : D.T[k];
     if (!t) {
-      col.innerHTML = `${box}<div class="tphd"><h1>הנושאים</h1><button class="btn pri" data-tp="word">ייצוא השלד ל־Word</button></div>
+      col.innerHTML = `${box}<div class="tphd"><h1>הנושאים</h1>${D.T.every(x => x.claim) ? '<button class="btn pri" data-tp="word">ייצוא השלד ל־Word</button>' : st ? '' : '<button class="btn pri" data-tp="claims">כתיבת הטיעונים</button>'}</div>
+        ${D.T.every(x => x.claim) || st ? '' : '<p class="tpnote">הפסקאות כבר מחולקות לנושאים. כדי לייצא שלד לוגי צריך עוד לכתוב טיעון לכל נושא.</p>'}
         ${D.fresh ? `<p class="tpwarn">${D.fresh} פסקאות נוספו או נוקו אחרי החלוקה, ולכן אינן משויכות.</p>` : ''}
         <ol class="tplist">${D.T.map((x, i) => `<li><button data-topic="${x.id}"><i>${i + 1}</i><span><b>${esc(x.name)}</b><small>${tpFrom(x)}</small></span></button></li>`).join('')}${D.rest.rows.length ? `<li class="rest"><button data-topic="-"><i></i><span><b>${D.rest.name}</b><small>${tpFrom(D.rest)}</small></span></button></li>` : ''}</ol>
-        <p class="tpfoot">${st ? '' : '<button class="lnk" data-tp="new">חלוקה מחדש</button>'}<span>${costLine(P.tp).replace('הניקוי', 'החלוקה')}</span></p>`;
+        <p class="tpfoot">${st ? '' : '<button class="lnk" data-tp="new">חלוקה מחדש</button>'}<span>${P.tp.usage ? costLine(P.tp).replace('הניקוי', 'החלוקה והטיעונים') : ''}</span></p>`;
     } else {
       let last = null, li = -9, body = '';
       for (const r of t.rows) {
@@ -253,7 +271,7 @@ function renderTopics() {
   applyPref(); modeBar();
   col.onclick = e => {
     const tp = e.target.closest('[data-tp]')?.dataset.tp, to = e.target.closest('[data-topic]'), at = e.target.closest('[data-at]')?.dataset.at;
-    if (tp === 'new') tpDialog(); if (tp === 'word') exportLogic(); if (tp === 'go') { if (!Sync.key) syncDialog(); else runTopics(P.id); }
+    if (tp === 'new') tpDialog(); if (tp === 'claims') tpDialog(true); if (tp === 'word') exportLogic(); if (tp === 'go') { if (!Sync.key) syncDialog(); else runTopics(P.id); }
     if (to) setMode('topics', null, to.dataset.topic || null);
     if (at) setMode('flow', at);
   };
@@ -272,6 +290,7 @@ function sideTopics() {                                             // רשימ�
 /* ---------- ייצוא: שלד לוגי ---------- */
 function exportLogic() {
   if (!P.tp) { toast('קודם מחלקים לנושאים'); return; }
+  if (!tpData().T.every(t => t.claim)) { setMode('topics'); tpDialog(true); return; }
   syncEd(); FN = { n: 1, notes: {} };
   const D = docx, run = (text, o = {}) => new D.TextRun({ text, rightToLeft: true, ...o }), out = [];
   out.push(new D.Paragraph({ style: 'Title', bidirectional: true, spacing: { line: 480, after: 60 }, children: [run(P.title)] }), new D.Paragraph({ bidirectional: true, spacing: { after: 240 }, children: [run('שלד לוגי', { size: 28, color: '666666' })] }));

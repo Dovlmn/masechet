@@ -1,6 +1,6 @@
 /* מסכת – ניקוי תמלול גולמי עם Claude, כרטיסי הכרעה ובנק מונחים */
 'use strict';
-const CLEAN_V = '2026-12-25.67';
+const CLEAN_V = '2026-12-25.68';
 
 const AI_MODELS = { sonnet: { id: 'claude-sonnet-5-5', name: 'Sonnet – מהיר וחסכוני', price: [2, 10, 2.5, 0.2] }, opus: { id: 'claude-opus-5-5', name: 'Opus – מדויק יותר, כפול במחיר', price: [4, 20, 5, 0.4] } };
 const CHUNK_WORDS = 1300, CONC = 3;
@@ -622,13 +622,14 @@ async function runLecture(id, hid) {
 function lecFinish(p, hid, out) {                                      // מחליף את הגולמי בנקי; הכותרת ושורת הפרטים נשארות
   const L = p.lec[hid], drop = new Set(L.pids), h = p.paras.findIndex(x => x.id === hid);
   if (h < 0) { L.status = 'err'; L.msg = 'הכותרת נמחקה'; return false; }
+  const heir = tpHeir(p, drop);
   p.paras = p.paras.filter(x => !drop.has(x.id)); p.cards = (p.cards || []).filter(c => !drop.has(c.pid));
   const add = [];
   out.forEach((ps, i) => ps.forEach(x => {
     const np = { id: uid(), t: 'p', html: esc(x.text), ck: i }; if (x.q) np.q = true; add.push(np);
     for (const k of x.cards) p.cards.push({ id: uid(), pid: np.id, k: k.k, s: k.s, e: k.e, a: x.text.slice(k.s, k.e), heard: k.heard || '', note: k.note || '', end: k.end || undefined, st: null });
   }));
-  p.paras.splice(lecSpan(p, hid).a, 0, ...add);
+  p.paras.splice(lecSpan(p, hid).a, 0, ...add); heir(add);
   L.status = 'done'; L.ended = Date.now(); delete L.sizes; delete L.ok; delete L.pids; delete L.msg;
   return true;
 }
