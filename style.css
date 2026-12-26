@@ -683,3 +683,27 @@ section.tpgrid+section.tpgrid{margin-top:56px;border-top:2px solid var(--line2);
 .dlg .fl-i:hover{background:var(--chip)}
 .fl-i input{width:18px;height:18px;margin-top:2px;flex-shrink:0;accent-color:var(--emb-green)}
 .fl-i small{display:block;color:var(--mute);font-size:13px}
+
+/* ---------- הפסקאות מהמקור ששייכות לפסקה בטיוטה ---------- */
+.lnkp{order:5;background:var(--paper);overflow:auto;z-index:20;padding-bottom:40px}
+.lnkp[hidden]{display:none}
+.proj.pm-src .lnkp{display:none}
+.proj.pm-both>.main,.proj.pm-both>.lnkp{grid-column:-2/-1;grid-row:2}
+.lnkbar{position:sticky;top:0;display:flex;align-items:center;gap:8px;padding:10px 0;margin:0 22px 6px;background:var(--paper);border-bottom:1px solid var(--line)}
+.lnkbar b{font-weight:600;color:var(--accent);font-size:15px}.lnkbar .sp{flex:1}
+.lnkbar button{border:1px solid var(--line2);border-radius:8px;padding:5px 11px;background:var(--sheet);font-size:14px;color:var(--ink)}
+.lnklist{max-width:900px;margin:0 auto;padding:0 22px}
+.lnklist h4{font-size:14px;font-weight:600;color:var(--mute);margin:20px 0 6px}
+.lnkpara{font-family:var(--serif);font-size:19px;line-height:1.7;margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.lnkpara.q{border-right:3px solid var(--line2);padding-right:14px}
+.lnkpara button{display:block;margin-top:6px;border:0;background:none;padding:4px 0;color:var(--accent);font-family:var(--sans);font-size:13.5px;cursor:pointer}
+.ed.dr p.cur{background:var(--accent-bg);border-radius:6px;box-shadow:0 0 0 6px var(--accent-bg)}
+.dbar button.on{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+.proj.pm-draft>.lnkp{position:fixed;left:0;right:0;bottom:var(--kb,0px);max-height:42vh;border-top:2px solid var(--accent);box-shadow:0 -8px 30px rgba(0,0,0,.14)}
+.proj.pm-draft.haslnk .dcol{padding-bottom:50vh}
+@media (min-width:1000px){body:not(.tab) .proj.pm-draft>.lnkp{right:var(--side)}}
+@media (max-width:640px){
+  .proj.pm-both>.lnkp{position:fixed;left:0;right:0;bottom:var(--kb,0px);max-height:42vh;border-top:2px solid var(--accent);box-shadow:0 -8px 30px rgba(0,0,0,.14)}
+  .proj.haslnk .dcol{padding-bottom:50vh}
+  .lnkbar{margin:0 14px 4px}.lnklist{padding:0 14px}.lnkpara{font-size:17px}
+}

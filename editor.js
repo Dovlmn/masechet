@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-26.73';
+const EDITOR_V = '2026-12-26.74';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -84,7 +84,8 @@ async function openProject2(id) {
     <aside class="side" id="side"></aside><div class="scrim" id="scrim"></div>
     <main class="main" id="main"><div class="col" id="col"></div></main>
     <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="גודל החלונות" tabindex="0"></div>
-    <section class="draft" id="draft" aria-label="טיוטה"></section></div>`;
+    <section class="draft" id="draft" aria-label="טיוטה"></section>
+    <aside class="lnkp" id="lnkp" aria-label="המקורות של הפסקה" hidden></aside></div>`;
   $('#pt').textContent = P.title;
   initPanes();
   $('#pt').oninput = () => { P.title = $('#pt').textContent.trim() || 'שיעור ללא שם'; save(); };
@@ -132,15 +133,53 @@ function initPanes() {
     sp.onpointerup = sp.onpointercancel = () => { sp.onpointermove = null; proj.classList.remove('resizing'); LS.set('paneW', panes.w); positionGut?.(); };
   };
   sp.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); panes.w = Math.max(.15, Math.min(.85, panes.w + (e.key === 'ArrowLeft' ? .03 : -.03))); layoutPanes(); LS.set('paneW', panes.w); } };
-  setPanes(panes.m, true);
+  LK.hide = false; LK.pid = null;
+  setPanes(hasLinks() ? LS.get('panes.' + P.id, innerWidth > 640 ? 'both' : 'draft') : LS.get('panes', 'src'), true);
 }
+/* ---------- קישור בין פסקה בטיוטה לפסקאות המקור שלה (draft.paras[i].refs) ---------- */
+const LK = { on: LS.get('lnk', true), hide: false, blk: null, sig: '' };
+function hasLinks() { return draftParas().some(d => d.refs && d.refs.length); }
+function linkHead(i) {                                              // הכותרת הקרובה שמעל הפסקה במקור
+  for (; i >= 0; i--) if (P.paras[i].t === 'h') return hName(ptext(P.paras[i]));
+  return '';
+}
+function showLinks(blk) {
+  const box = $('#lnkp'); if (!box) return;
+  if (LK.blk && LK.blk !== blk) LK.blk.classList.remove('cur');
+  const ids = (blk?.dataset.refs || '').split(' ').filter(Boolean);
+  if (!LK.on || LK.hide || panes.m === 'src' || !ids.length) { box.hidden = true; LK.sig = ''; $('.proj')?.classList.remove('haslnk'); if (blk && ids.length) blk.classList.remove('cur'); LK.blk = blk || null; return; }
+  LK.blk = blk; blk.classList.add('cur');
+  const sig = ids.join(' '); if (sig === LK.sig && !box.hidden) return;
+  LK.sig = sig;
+  const at = new Map(P.paras.map((p, i) => [p.id, i])), rows = ids.map(id => at.get(id)).filter(i => i != null).sort((a, b) => a - b);
+  let last = null;
+  box.innerHTML = `<div class="lnkbar"><b>${rows.length === 1 ? 'פסקה אחת מהמקור' : rows.length + ' פסקאות מהמקור'}</b><span class="sp"></span><button data-lkx>${panes.m === 'both' && innerWidth > 640 ? 'לכל המקור' : 'סגירה'}</button></div>
+    <div class="lnklist">${rows.map(i => { const p = P.paras[i], h = linkHead(i), hd = h !== last ? `<h4>${esc(h)}</h4>` : ''; last = h; return `${hd}<div class="lnkpara${p.q ? ' q' : ''}">${p.html}<button data-lkj="${p.id}">למקום במקור ←</button></div>`; }).join('')}</div>`;
+  box.hidden = false; $('.proj').classList.add('haslnk'); box.scrollTop = 0;
+  if (panes.m === 'draft' || innerWidth <= 640) requestAnimationFrame(() => { if (!blk.isConnected || box.hidden) return; const b = blk.getBoundingClientRect(), k = box.getBoundingClientRect(); if (b.top + 40 > k.top) $('#draft').scrollTop += b.top - k.top + Math.min(b.height, 160) + 12; });
+  box.onclick = e => {
+    if (e.target.closest('[data-lkx]')) { LK.hide = true; showLinks(LK.blk); return; }
+    const j = e.target.closest('[data-lkj]'); if (!j) return;
+    LK.hide = true; showLinks(LK.blk);
+    if (panes.m !== 'both' || innerWidth <= 640) setPanes('src');
+    if (view.mode !== 'read') go('read', null, j.dataset.lkj); else jumpTo(j.dataset.lkj);
+  };
+}
+document.addEventListener('selectionchange', () => {
+  if (!P || !$('#dr') || !hasLinks()) return;
+  const b = draftBlock(); if (!b || b === LK.blk && (LK.hide || b.dataset.refs === LK.sig)) return;
+  if (b !== LK.blk) LK.hide = false;
+  showLinks(b);
+});
+if (window.visualViewport) visualViewport.addEventListener('resize', () => document.documentElement.style.setProperty('--kb', Math.max(0, innerHeight - visualViewport.height - visualViewport.offsetTop) + 'px'));
 function setPanes(m, quiet) {
-  panes.m = m; LS.set('panes', m);
+  panes.m = m; LS.set(hasLinks() ? 'panes.' + P.id : 'panes', m);
   $$('#panes button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
   const proj = $('.proj'); ['src', 'both', 'draft'].forEach(k => proj.classList.toggle('pm-' + k, k === m));
   layoutPanes();
   if (m !== 'src') { renderDraft(); if (!quiet && m === 'draft') $('#dr')?.focus(); }
   if (!quiet) positionGut?.();
+  showLinks(null);
 }
 function layoutPanes() {                                           // הטיוטה מימין, בין השלד למקור
   const proj = $('.proj'); if (!proj) return;
@@ -156,11 +195,12 @@ function renderDraft() {
       <button data-h="2" title="חוליה (## בתחילת שורה, Ctrl+2)"><b>##</b> חוליה</button>
       <button data-q title="סימון הפסקה כמקור (ציטוט)">מקור</button>
       <button data-find class="ico" title="חיפוש בטיוטה (Ctrl+F)" aria-label="חיפוש בטיוטה"><svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16"><circle cx="10.5" cy="10.5" r="6" stroke="currentColor" stroke-width="2" fill="none"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      ${hasLinks() ? `<button data-lk class="${LK.on ? 'on' : ''}" title="כשעומדים על פסקה בטיוטה, מוצגות הפסקאות שלה מהמקור">מקורות לפסקה</button>` : ''}
       <span class="dwc" id="dwc"></span><span class="sp"></span>
-      ${has ? '<button id="dexp" title="ייצוא הטיוטה לקובץ Word">Word</button>' : ''}<button id="dimp" title="העתקת הטקסט של השיעור לטיוטה, עם שורות הנושאים">${has ? 'ייבוא מחדש מהשיעור' : 'ייבוא מהשיעור'}</button></div>
+      ${has ? '<button id="dexp" title="ייצוא הטיוטה לקובץ Word">Word</button>' : ''}${hasLinks() ? '' : `<button id="dimp" title="העתקת הטקסט של השיעור לטיוטה, עם שורות הנושאים">${has ? 'ייבוא מחדש מהשיעור' : 'ייבוא מהשיעור'}</button>`}</div>
     ${findbarHTML("d")}
     <div class="dcol" id="dcol">${has ? '' : '<div class="dempty">הטיוטה ריקה. אפשר לכתוב כאן חופשי, או ללחוץ "ייבוא מהשיעור" כדי להתחיל מהטקסט הקיים.</div>'}
-      <div id="dr" class="ed dr" contenteditable="true" dir="rtl" spellcheck="false">${draftParas().map(d => `<p class="${d.k === 'q' ? 'q' : ''}">${d.html || '<br>'}</p>`).join('') || '<p><br></p>'}</div></div>`;
+      <div id="dr" class="ed dr" contenteditable="true" dir="rtl" spellcheck="false">${draftParas().map(d => `<p class="${d.k === 'q' ? 'q' : ''}"${d.refs && d.refs.length ? ` data-refs="${esc(d.refs.join(' '))}"` : ''}>${d.html || '<br>'}</p>`).join('') || '<p><br></p>'}</div></div>`;
   applyPref();
   const dr = $('#dr'); let t = null;
   const mark = () => { for (const b of dr.children) { const l = hLevel(b.textContent); b.classList.toggle('dh', l === 1); b.classList.toggle('dh2', l === 2); } };
@@ -177,13 +217,14 @@ function renderDraft() {
   $('#dbar').onclick = e => {
     const b = e.target.closest('button'); if (!b || b.id) return;
     if (b.dataset.find != null) { dr.focus(); openFind(); return; }
+    if (b.dataset.lk != null) { LK.on = !LK.on; LS.set('lnk', LK.on); b.classList.toggle('on', LK.on); LK.hide = false; showLinks(draftBlock()); return; }
     const blk = draftBlock(); if (!blk) { toast('קודם עומדים בשורה בתוך הטיוטה'); return; }
     if (b.dataset.h) { draftHeading(blk, +b.dataset.h); mark(); }
     if (b.dataset.q != null) blk.classList.toggle('q');
     syncDraft();
   };
   wireFind('d'); markNotes();
-  $('#dimp').onclick = importDraft;
+  if ($('#dimp')) $('#dimp').onclick = importDraft;
   if ($('#dexp')) $('#dexp').onclick = exportDraft;
   draftWc();
 }
@@ -201,7 +242,7 @@ function draftHeading(blk, lvl) {                                   // מוסי�
 }
 function syncDraft() {
   const dr = $('#dr'); if (!dr || !P) return;
-  const paras = [...dr.children].map(b => ({ html: b.innerHTML === '<br>' ? '' : b.innerHTML, k: b.classList.contains('dh') || b.classList.contains('dh2') ? 'h' : b.classList.contains('q') ? 'q' : '' }));
+  const paras = [...dr.children].map(b => ({ html: b.innerHTML === '<br>' ? '' : b.innerHTML, k: b.classList.contains('dh') || b.classList.contains('dh2') ? 'h' : b.classList.contains('q') ? 'q' : '', ...(b.dataset.refs ? { refs: b.dataset.refs.split(' ') } : {}) }));
   while (paras.length && !plain(paras[paras.length - 1].html).trim()) paras.pop();
   const sig = JSON.stringify(paras);
   if (sig === JSON.stringify(draftParas())) return;
@@ -608,7 +649,13 @@ function markSide(pid) {
   let hid = null; for (const p of P.paras) { if (p.t === 'h' && p.lvl) hid = p.id; if (p.id === pid) break; }
   $$('#side [data-jump]').forEach(b => b.classList.toggle('here', b.dataset.jump === hid));
 }
+function draftToHead(pid) {                                         // קפיצה מהשלד: גם הטיוטה עוברת לפרק בעל אותו שם
+  const h = P.paras.find(p => p.id === pid); if (!h || h.t !== 'h' || !hasLinks() || panes.m === 'src') return;
+  const k = normName(hName(ptext(h))), b = [...($('#dr')?.children || [])].find(x => hLevel(x.textContent) && normName(hName(x.textContent)) === k);
+  if (b) { LK.hide = true; showLinks(null); $('#draft').scrollTop += b.getBoundingClientRect().top - $('#draft').getBoundingClientRect().top - $('#dbar').offsetHeight - 14; }
+}
 function jumpTo(pid) {
+  draftToHead(pid);
   const b = $(`#ed [data-id="${pid}"]`); if (!b) return;
   b.scrollIntoView({ block: 'center' }); placeEnd(b); $('#ed').focus({ preventScroll: true }); placeEnd(b);
   b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 1400);
