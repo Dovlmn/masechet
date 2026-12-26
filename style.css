@@ -662,3 +662,24 @@ li.pre .nm{font-weight:400!important;font-style:italic;color:var(--mute)}
 section.tpgrid+section.tpgrid{margin-top:56px;border-top:2px solid var(--line2);padding-top:18px}
 .tptext .rd{padding-bottom:0}
 .tpthesis{font-family:var(--serif);font-size:21px;line-height:1.65;margin:20px 0 6px;padding-inline-start:16px;border-inline-start:3px solid var(--accent);max-width:46em}
+
+/* תיקיות במסך הפתיחה */
+.hm-sec+.hm-grid{margin-bottom:26px}
+.hm-nf{margin-inline-start:auto}
+.hm-nf svg.i,.hm-up svg.i{width:17px;height:17px}
+.hm-fic{display:inline-flex;color:var(--emb-green);flex-shrink:0;margin-top:3px}
+.hm-fic svg.i{width:23px;height:23px;stroke:var(--emb-green)}
+.hm-folder{background:color-mix(in srgb,var(--emb-gold) 9%,var(--sheet))}
+.hm-folder::before{background:var(--emb-green);opacity:.8}
+.hm-fhead{width:min(1080px,100%);margin:0 auto;padding:28px 24px 8px}
+.hm-fttl{display:flex;align-items:flex-start;gap:12px;margin:16px 0 4px}
+.hm-fttl h1{font-family:var(--serif);font-weight:500;font-size:clamp(28px,5vw,38px);line-height:1.25;margin:0;color:var(--emb-green);overflow-wrap:anywhere}
+.hm-fttl .hm-fic{margin-top:8px}.hm-fttl .hm-fic svg.i{width:30px;height:30px}
+.hm-fttl .ib{margin-top:6px}
+.fl-top{display:flex;justify-content:space-between;align-items:center;margin:16px 0 6px;font-size:14px;color:var(--ink2)}
+.fl{border:1px solid var(--line);border-radius:10px;max-height:46vh;overflow:auto;background:var(--paper)}
+.dlg .fl-i{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:right;margin:0;padding:10px 12px;font-size:16px;line-height:1.4;color:var(--ink);cursor:pointer;border-bottom:1px solid var(--line)}
+.dlg .fl-i:last-child{border-bottom:0}
+.dlg .fl-i:hover{background:var(--chip)}
+.fl-i input{width:18px;height:18px;margin-top:2px;flex-shrink:0;accent-color:var(--emb-green)}
+.fl-i small{display:block;color:var(--mute);font-size:13px}

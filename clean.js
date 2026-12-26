@@ -1,6 +1,6 @@
 /* מסכת – ניקוי תמלול גולמי עם Claude, כרטיסי הכרעה ובנק מונחים */
 'use strict';
-const CLEAN_V = '2026-12-25.72';
+const CLEAN_V = '2026-12-26.73';
 
 const AI_MODELS = { sonnet: { id: 'claude-sonnet-5-5', name: 'Sonnet – מהיר וחסכוני', price: [2, 10, 2.5, 0.2] }, opus: { id: 'claude-opus-5-5', name: 'Opus – מדויק יותר, כפול במחיר', price: [4, 20, 5, 0.4] } };
 const CHUNK_WORDS = 1300, CONC = 3;
@@ -499,7 +499,7 @@ async function createFromRaw(w, title) {
   if (!raw || raw.replace(/\s/g, '').length < 30) throw new Error('empty');
   if (badText(raw)) throw new Error('encoding');
   const p = startRawProject(title, raw, $('#nmodel', w).value);
-  await DB.put(p); requestPersist(); closeDlg(); await openProject(p.id);
+  await DB.put(p); await Folders.adopt(p.id); requestPersist(); closeDlg(); await openProject(p.id);
   if (!Sync.key) { toast('כדי לנקות צריך לחבר סנכרון'); syncDialog(); return; }
   runCleaning(p.id);
 }

@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-25.72';
+const EDITOR_V = '2026-12-26.73';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -711,7 +711,7 @@ function projStats(p) {
     if (l) { if (l === 1) { inTopic = true; names.add(normName(hName(t))); } continue; }
     const n = t.trim().split(/\s+/).filter(Boolean).length; words += n; if (inTopic || (x.a || []).length) under += n;
   }
-  return { words, paras: 0, topics: p.fmt === 2 ? names.size : (p.topics || []).length, heads: 0, pct: words ? Math.round(under / words * 100) : 0 };
+  return { words, paras: 0, topics: p.tp?.topics?.length || p.fmt === 2 ? p.tp?.topics?.length || names.size : (p.topics || []).length, heads: 0, pct: words ? Math.round(under / words * 100) : 0 };
 }
 
 /* ---------- שמירה לפני יציאה ---------- */

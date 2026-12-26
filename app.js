@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-25.72';
+const BUILD = '2026-12-26.73';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -20,6 +20,7 @@ const ICONS = {
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   check: '<path d="M5 12l5 5L20 7"/>',
   down: '<path d="M12 4v12M6 12l6 6 6-6"/><path d="M5 20h14"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
 };
 const ic = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 
@@ -120,7 +121,7 @@ const Sync = {
       } else if (!local || x.updated > local.updated) { await this.fetchOne(x.id); changedHome = true; }
     }
     for (const p of await DB.all()) if (!seen.has(p.id) && !this.dirty.has(p.id)) { this.dirty.add(p.id); this.persist(); }
-    if (changedHome && !P && $('.home')) home();
+    if (changedHome && !P && $('.hm') && !$('.dlgwrap')) home();
   },
 };
 const SYNC_LABEL = { off: 'סנכרון לא מחובר', ok: 'מסונכרן', pending: 'ממתין לשליחה', offline: 'אין חיבור – יישלח כשיחזור', badkey: 'סיסמת הסנכרון שגויה' };
@@ -361,7 +362,7 @@ function newDialog() {
     catch (e) { $('#nerr', w).textContent = 'לא הצלחתי לקרוא את הקובץ'; return; }
     if (!blocks.length) { $('#nerr', w).textContent = 'צריך לבחור קובץ או להדביק טקסט'; return; }
     const p = newProject($('#nt', w).value.trim(), blocks);
-    await DB.put(p); requestPersist(); closeDlg(); openProject(p.id);
+    await DB.put(p); await Folders.adopt(p.id); requestPersist(); closeDlg(); openProject(p.id);
   };
 }
 
@@ -418,28 +419,101 @@ function ago(t) {
   if (d <= 0) return 'היום'; if (d === 1) return 'אתמול'; if (d < 7) return `לפני ${d} ימים`;
   return new Date(t).toLocaleDateString('he-IL', { day: 'numeric', month: 'long' });
 }
-async function home() {
-  P = null; history.replaceState(null, '', location.pathname);
-  const list = (await DB.all()).filter(p => !String(p.id).startsWith('__')).sort((a, b) => b.updated - a.updated);
-  let persisted = false; try { persisted = await navigator.storage?.persisted?.(); } catch {}
-  const lb = +localStorage.getItem('masechet.lastBackup') || 0;
-  $('#app').innerHTML = `<div class="hm">
-    <header class="hm-hero">
-      <img class="hm-emb" src="icons/emblem.png" alt="">
-      <h1 class="hm-title">מסכת</h1>
-      <p class="hm-tag">קוראים, ממפים לנושאים, ובונים שלד רעיוני לעריכה</p>
-      <div class="hm-orn" aria-hidden="true"><span></span><i></i><span></span></div>
-      <button class="hm-new" id="hn">${ic('plus')} שיעור חדש</button>
-    </header>
-    <section class="hm-list">
-      ${list.length ? `<div class="hm-sec"><h2>השיעורים שלך</h2><span>${list.length}</span></div>
-      <div class="hm-grid">${list.map(p => { const s = projStats(p); return `
+/* ---------- תיקיות: רשומה אחת מסונכרנת, בלי לגעת בשיעורים עצמם ---------- */
+let curFolder = null;
+const Folders = {
+  ID: '__folders',
+  async load() { const r = await DB.get(this.ID); return { id: this.ID, title: '', updated: r?.updated || 0, folders: r?.folders || [], in: r?.in || {} }; },   // in: {מזהה שיעור: מזהה תיקייה}
+  async save(r) { r.updated = Math.max(Date.now(), r.updated + 1); await DB.put(r); },
+  async set(ids, fid) { const r = await this.load(); for (const id of ids) if (fid) r.in[id] = fid; else delete r.in[id]; await this.save(r); },
+  async adopt(id, like) { const r = await this.load(), f = like ? r.in[like] : curFolder; if (f && r.folders.some(x => x.id === f)) await this.set([id], f); },   // שיעור שנוצר בתוך תיקייה נשאר בה
+};
+const lessonsN = n => n === 1 ? 'שיעור אחד' : n ? `${n} שיעורים` : 'אין בה עדיין שיעורים';
+function homeCard(p) {
+  const s = projStats(p); return `
         <article class="hm-card" data-id="${p.id}" tabindex="0">
           <div class="hm-ctop"><h3>${esc(p.title)}</h3><button class="ib" data-pop data-more="${p.id}" aria-label="אפשרויות">${ic('more')}</button></div>
           <div class="hm-meta"><span>${fmt(s.words)} מילים</span><span>${s.topics ? s.topics + ' נושאים' : 'בלי נושאים עדיין'}</span>${s.heads ? `<span>${s.heads} כותרות</span>` : ''}</div>
           <div class="hm-prog"><i style="width:${s.pct}%"></i></div>
           <div class="hm-foot"><span>${s.pct}% תחת נושא</span><span>${ago(p.updated)}</span></div>
-        </article>`; }).join('')}</div>`
+        </article>`;
+}
+function folderCard(f, L) {
+  return `
+        <article class="hm-card hm-folder" data-f="${f.id}" tabindex="0">
+          <div class="hm-ctop"><span class="hm-fic">${ic('folder')}</span><h3>${esc(f.name)}</h3><button class="ib" data-pop data-fmore="${f.id}" aria-label="אפשרויות התיקייה">${ic('more')}</button></div>
+          <div class="hm-meta"><span>${lessonsN(L.length)}</span>${L.length ? `<span>${fmt(L.reduce((n, p) => n + projStats(p).words, 0))} מילים</span>` : ''}</div>
+        </article>`;
+}
+function folderMenu(b, fid) {
+  const pop = openPop(b, `<div class="menu"><button data-a="ed">שינוי שם ובחירת שיעורים</button><button data-a="rm" class="dz">פירוק התיקייה (השיעורים נשארים)</button></div>`);
+  pop.onclick = async ev => {
+    const a = ev.target.closest('button')?.dataset.a; if (!a) return; closePop();
+    if (a === 'ed') return folderDialog(fid);
+    const r = await Folders.load(), old = clone(r);
+    r.folders = r.folders.filter(f => f.id !== fid); for (const k in r.in) if (r.in[k] === fid) delete r.in[k];
+    await Folders.save(r); home();
+    toast('התיקייה פורקה, השיעורים נשארו', async () => { old.updated = (await Folders.load()).updated; await Folders.save(old); home(); });
+  };
+}
+async function folderDialog(fid, pick = []) {                       // יצירה או עריכה: שם + סימון השיעורים שבתוכה
+  const r = await Folders.load(), f = r.folders.find(x => x.id === fid);
+  const all = (await DB.all()).filter(p => !String(p.id).startsWith('__')).sort((a, b) => a.title.localeCompare(b.title, 'he', { numeric: true }));
+  const w = dlg(`<h2>${f ? 'עריכת התיקייה' : 'תיקייה חדשה'}</h2>
+    <label for="fn">שם התיקייה</label><input type="text" id="fn" value="${esc(f?.name || '')}" placeholder="למשל: הרב לוינשטיין">
+    <div class="fl-top"><span id="fcnt"></span><button class="lnk" id="fall">סימון הכול</button></div>
+    <div class="fl">${all.map(p => { const o = r.folders.find(x => x.id === r.in[p.id]); return `<label class="fl-i"><input type="checkbox" value="${p.id}"${(f && o === f) || pick.includes(p.id) ? ' checked' : ''}><span>${esc(p.title)}${o && o !== f ? `<small>נמצא עכשיו ב"${esc(o.name)}"</small>` : ''}</span></label>`; }).join('')}</div>
+    <div class="row"><button class="btn pri" id="fgo">${f ? 'שמירה' : 'יצירה'}</button><button class="btn" id="fc">ביטול</button><span id="ferr" style="color:var(--danger);font-size:13px"></span></div>`);
+  const B = $$('.fl input', w), cnt = () => { const n = B.filter(b => b.checked).length; $('#fcnt', w).textContent = `${n} מסומנים מתוך ${B.length}`; $('#fall', w).textContent = n === B.length ? 'ביטול הסימון' : 'סימון הכול'; };
+  cnt(); $('.fl', w).onchange = cnt;
+  $('#fall', w).onclick = () => { const on = B.some(b => !b.checked); B.forEach(b => { b.checked = on; }); cnt(); };
+  $('#fc', w).onclick = closeDlg; $('#fn', w).focus();
+  const go = async () => {
+    const name = $('#fn', w).value.trim(); if (!name) { $('#ferr', w).textContent = 'צריך לתת שם לתיקייה'; return $('#fn', w).focus(); }
+    const x = await Folders.load(); let g = x.folders.find(y => y.id === fid);
+    if (!g) { g = { id: uid(), name }; x.folders.push(g); } g.name = name;
+    for (const b of B) if (b.checked) x.in[b.value] = g.id; else if (x.in[b.value] === g.id) delete x.in[b.value];
+    await Folders.save(x); closeDlg(); home();
+  };
+  $('#fgo', w).onclick = go; $('#fn', w).onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+async function moveDialog(id) {
+  const r = await Folders.load(); if (!r.folders.length) return folderDialog(null, [id]);
+  const w = dlg(`<h2>לאיזו תיקייה?</h2><div class="fl">${r.folders.map(f => `<button class="fl-i" data-f="${f.id}">${ic('folder')}<span>${esc(f.name)}${r.in[id] === f.id ? '<small>השיעור כבר כאן</small>' : ''}</span></button>`).join('')}</div>
+    <div class="row"><button class="btn" id="mn">תיקייה חדשה</button><button class="btn" id="mc">ביטול</button></div>`);
+  $('#mc', w).onclick = closeDlg; $('#mn', w).onclick = () => folderDialog(null, [id]);
+  $$('[data-f]', w).forEach(b => b.onclick = async () => { await Folders.set([id], b.dataset.f); closeDlg(); home(); });
+}
+async function home() {
+  P = null;
+  const all = (await DB.all()).filter(p => !String(p.id).startsWith('__')).sort((a, b) => b.updated - a.updated);
+  const F = await Folders.load(), fof = p => F.folders.some(f => f.id === F.in[p.id]) ? F.in[p.id] : null;
+  const cur = F.folders.find(f => f.id === curFolder) || null; if (!cur) curFolder = null;
+  history.replaceState(null, '', cur ? '#f:' + cur.id : location.pathname);
+  const list = cur ? all.filter(p => fof(p) === cur.id).sort((a, b) => a.title.localeCompare(b.title, 'he', { numeric: true })) : all.filter(p => !fof(p));
+  const inF = f => all.filter(p => fof(p) === f.id);
+  const cards = list.map(homeCard).join('');
+  let persisted = false; try { persisted = await navigator.storage?.persisted?.(); } catch {}
+  const lb = +localStorage.getItem('masechet.lastBackup') || 0;
+  $('#app').innerHTML = `<div class="hm">
+    ${cur ? `<header class="hm-fhead">
+      <button class="hm-link hm-up" id="fback">${ic('back')} כל השיעורים</button>
+      <div class="hm-fttl"><span class="hm-fic">${ic('folder')}</span><h1>${esc(cur.name)}</h1><button class="ib" data-pop id="fmore" aria-label="אפשרויות התיקייה">${ic('more')}</button></div>
+      <p class="hm-tag">${lessonsN(list.length)}</p>
+    </header>` : `<header class="hm-hero">
+      <img class="hm-emb" src="icons/emblem.png" alt="">
+      <h1 class="hm-title">מסכת</h1>
+      <p class="hm-tag">קוראים, ממפים לנושאים, ובונים שלד רעיוני לעריכה</p>
+      <div class="hm-orn" aria-hidden="true"><span></span><i></i><span></span></div>
+      <button class="hm-new" id="hn">${ic('plus')} שיעור חדש</button>
+    </header>`}
+    <section class="hm-list">
+      ${cur ? `<div class="hm-sec"><button class="btn" id="hn">${ic('plus')} שיעור חדש</button><button class="btn" id="fadd">הוספה והוצאה של שיעורים</button></div>
+        ${list.length ? `<div class="hm-grid">${cards}</div>` : '<div class="hm-empty"><h2>התיקייה ריקה</h2><p>אפשר להכניס אליה שיעורים קיימים, או ליצור בה שיעור חדש.</p></div>'}`
+      : all.length ? `
+        <div class="hm-sec"><h2>תיקיות</h2>${F.folders.length ? `<span>${F.folders.length}</span>` : ''}<button class="hm-link hm-nf" id="fnew">${ic('plus')} תיקייה חדשה</button></div>
+        ${F.folders.length ? `<div class="hm-grid">${F.folders.map(f => folderCard(f, inF(f))).join('')}</div>` : ''}
+        ${list.length ? `<div class="hm-sec"><h2>${F.folders.length ? 'שיעורים שאינם בתיקייה' : 'השיעורים שלך'}</h2><span>${list.length}</span></div><div class="hm-grid">${cards}</div>` : ''}`
       : `<div class="hm-empty"><h2>מתחילים בשיעור הראשון</h2><p>מעלים קובץ Word או מדביקים תמלול, עורכים, וכותבים בתוך הטקסט שורות נושא (#) – והשלד נבנה מהן.</p></div>`}
     </section>
     <footer class="hm-bottom">
@@ -457,12 +531,21 @@ async function home() {
   $('#hs').onclick = syncDialog; $('#hs2').onclick = syncDialog;
   $('#hb').onclick = backupAll; $('#htm').onclick = termsDialog;
   $('#hr').onchange = e => e.target.files[0] && restore(e.target.files[0]);
-  $$('.hm-card').forEach(r => { r.onclick = e => { if (!e.target.closest('[data-more]')) openProject(r.dataset.id); }; r.onkeydown = e => { if (e.key === 'Enter') openProject(r.dataset.id); }; });
+  if (cur) {
+    $('#fback').onclick = () => { curFolder = null; home(); };
+    $('#fadd').onclick = () => folderDialog(cur.id);
+    $('#fmore').onclick = e => folderMenu(e.currentTarget, cur.id);
+  } else if ($('#fnew')) $('#fnew').onclick = () => folderDialog();
+  $$('.hm-folder').forEach(r => { const go = () => { curFolder = r.dataset.f; home(); scrollTo(0, 0); }; r.onclick = e => { if (!e.target.closest('[data-fmore]')) go(); }; r.onkeydown = e => { if (e.key === 'Enter' && e.target === r) go(); }; });
+  $$('[data-fmore]').forEach(b => b.onclick = e => { e.stopPropagation(); folderMenu(b, b.dataset.fmore); });
+  $$('.hm-card[data-id]').forEach(r => { r.onclick = e => { if (!e.target.closest('[data-more]')) openProject(r.dataset.id); }; r.onkeydown = e => { if (e.key === 'Enter') openProject(r.dataset.id); }; });
   $$('[data-more]').forEach(b => b.onclick = e => {
     e.stopPropagation(); const id = b.dataset.more;
-    const pop = openPop(b, `<div class="menu"><button data-a="dup">שכפול</button><button data-a="del" class="dz">מחיקת השיעור</button></div>`);
+    const pop = openPop(b, `<div class="menu"><button data-a="mv">העברה לתיקייה</button>${F.folders.some(f => f.id === F.in[id]) ? '<button data-a="out">הוצאה מהתיקייה</button>' : ''}<button data-a="dup">שכפול</button><button data-a="del" class="dz">מחיקת השיעור</button></div>`);
     pop.onclick = async ev => {
-      const a = ev.target.closest('button')?.dataset.a; closePop();
+      const a = ev.target.closest('button')?.dataset.a; if (!a) return; closePop();
+      if (a === 'mv') return moveDialog(id);
+      if (a === 'out') { await Folders.set([id], null); return home(); }
       const p = await DB.get(id);
       if (a === 'dup') {
         p.id = uid(); delete p.tpj;
@@ -470,7 +553,7 @@ async function home() {
           const r = await DB.get(L.rid); L.rid = `__raw_${p.id}_${hid}`; if (L.status === 'run') L.status = 'err';
           if (r) { r.id = L.rid; r.updated = Date.now(); await DB.put(r); }
         }
-        p.title += ' (עותק)'; p.updated = Date.now(); await DB.put(p); home(); }
+        p.title += ' (עותק)'; p.updated = Date.now(); await DB.put(p); await Folders.adopt(p.id, id); home(); }
       if (a === 'del') {
         const raws = []; for (const L of Object.values(p.lec || {})) { const r = await DB.get(L.rid); if (r) { raws.push(r); await DB.del(L.rid); } }
         if (p.tpj) await DB.del('__tp_' + id);
@@ -1630,7 +1713,8 @@ function exportFlow() {
   }
   await DB.open(); deviceClass(); lastLayout = NARROW() ? 'n' : TAB() ? 't' : 'd';
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {}); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !sessionStorage.getItem('mReloaded')) { sessionStorage.setItem('mReloaded', 1); Promise.resolve(flush()).then(() => location.reload()); } }); }
-  const id = location.hash.slice(1);
+  const id = decodeURIComponent(location.hash.slice(1));
+  if (id.startsWith('f:')) curFolder = id.slice(2);
   if (id && await DB.get(id)) openProject(id); else home();
   if (Sync.key) Sync.schedule(200);
   setTimeout(resumeCleaning, 1500);
