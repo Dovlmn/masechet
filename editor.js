@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-27.78';
+const EDITOR_V = '2026-12-27.79';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -180,6 +180,7 @@ function setPanes(m, quiet) {
   layoutPanes();
   if (m !== 'src') { renderDraft(); if (!quiet && m === 'draft') $('#dr')?.focus(); }
   if (!quiet) positionGut?.();
+  notesGrow();
   showLinks(null);
 }
 function layoutPanes() {                                           // הטיוטה מימין, בין השלד למקור
