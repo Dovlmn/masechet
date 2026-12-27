@@ -1,7 +1,7 @@
 /* מסכת – קריאה במקטעים: שיעור שלם, מתחילתו ועד סופו, מקטע אחרי מקטע, ובסוף כל מקטע עצירה לכתיבת פתקים.
    הטקסט של השיעור לא משתנה. הכול נשמר ב־P.rd = {on, i, ends:[מזהה הפסקה האחרונה בכל מקטע], notes:[{id,pid,who,t,at}], claim}. */
 'use strict';
-const SEGS_V = '2026-12-27.79';
+const SEGS_V = '2026-12-27.80';
 const SEG_W = 1700;                                                // אורך רצוי של מקטע, במילים
 const segRows = () => P.paras.filter(p => !p.del && plain(p.html).trim());
 
@@ -57,6 +57,7 @@ function renderSegs() {
   const fresh = !P.rd?.on, r = segInit(), S = segList(), i = segNo(), s = S[i], col = $('#col'), last = i === S.length - 1;
   if (panes.m === 'draft') setPanes('src');
   if (fresh) { r.on = true; save(); }
+  for (const n of s.notes) if (!n.t.trim() && n.id !== notesNew) n.jot = true;   // מה שעוד לא נכתב מתחיל כרישום
   if (!s.notes.length) { const n = { id: uid(), pid: s.paras[s.paras.length - 1]?.id, i, who: 'rav', t: '', jot: true, at: Date.now() }; r.notes.push(n); s.notes.push(n); }
   const prev = i ? S[i - 1].notes.filter(n => n.t.trim()) : [];
   let meta = true;
