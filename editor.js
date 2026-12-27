@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-26.74';
+const EDITOR_V = '2026-12-27.75';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -69,7 +69,7 @@ async function openProject2(id) {
   P = await DB.get(id); if (!P) return home();
   P.order ||= {}; P.recent ||= []; P.cards ||= [];
   if (P.fmt !== 2) { migrate(P); save(); }
-  view = { mode: 'read', topic: null };
+  view = { mode: P.rd?.on ? 'seg' : 'read', topic: null };
   history.replaceState(null, '', '#' + id);
   $('#app').innerHTML = `<div class="proj ed2">
     <div class="top">
@@ -113,9 +113,10 @@ function go(mode, name, focusPid) {
 }
 function render() {
   if (!P || !$('.ed2')) return;
+  $('.proj').classList.toggle('segm', view.mode === 'seg');
   tpNorm(); renderSide();
   const st = $('#main').scrollTop;
-  if (view.mode === 'topic' && view.topic) renderGather(view.topic); else if (view.mode === 'flow') renderFlow(); else if (view.mode === 'topics') renderTopics(); else renderEditor();
+  if (view.mode === 'topic' && view.topic) renderGather(view.topic); else if (view.mode === 'flow') renderFlow(); else if (view.mode === 'topics') renderTopics(); else if (view.mode === 'seg') renderSegs(); else renderEditor();
   $('#main').scrollTop = st;
   if (panes.m !== 'src' && !$('#draft')?.contains(document.activeElement)) renderDraft();
 }
@@ -595,6 +596,7 @@ function edSel() { if (!$('#ed')) { document.removeEventListener('selectionchang
 /* ---------- הצד: השלד ---------- */
 function renderSide() {
   const side = $('#side'); if (!side || !P) return;
+  if (view.mode === 'seg') return segSide(side);
   const sk = skeleton(), names = topicNames(), total = P.paras.reduce((a, p) => a + (p.t === 'p' ? pWords(p) : 0), 0);
   const rep = new Map(names.map(n => [normName(n.name), n.n]));
   side.innerHTML = `<div class="prog" id="prog" title="איפה אתה בשיעור"><div class="prog-l"><b id="progp">0%</b><span id="progw"></span></div><div class="prog-bar"><i id="progi"></i><span id="progm"></span></div></div>

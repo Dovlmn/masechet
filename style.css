@@ -707,3 +707,26 @@ section.tpgrid+section.tpgrid{margin-top:56px;border-top:2px solid var(--line2);
   .proj.haslnk .dcol{padding-bottom:50vh}
   .lnkbar{margin:0 14px 4px}.lnklist{padding:0 14px}.lnkpara{font-size:17px}
 }
+
+/* ---------- קריאה במקטעים ---------- */
+@media (max-width:640px){.modes .seg button{padding:7px 12px}}
+.sghd{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:14px 0 6px;font-family:var(--sans)}
+.sghd b{font-size:20px;color:var(--accent)}.sghd span{color:var(--ink2);font-size:14px}
+.sgprev{margin:10px 0 18px;padding:14px 16px;background:var(--accent-bg);border-radius:10px;font-family:var(--sans);color:var(--ink)}
+.sgprev h2,.sgstop h2{font-family:var(--sans);font-size:18px;font-weight:600;margin:0 0 6px;color:var(--accent)}
+.sgprev p{margin:6px 0 0;font-size:16px;line-height:1.65;white-space:pre-wrap}.sgprev i{font-style:normal;color:var(--ink2)}
+.sgtext p[data-id]{cursor:pointer}
+.sgcut{margin:-4px 0 16px;font-family:var(--sans)}
+.sgstop{margin:34px 0 90px;padding:20px;background:var(--sheet);color:var(--ink);border:1px solid var(--line2);border-radius:12px;font-family:var(--sans);scroll-margin-top:64px}
+.sgstop p{margin:0 0 14px;color:var(--ink2);line-height:1.65;font-size:16px}
+.sgnote{margin:0 0 14px}.sgnh{display:flex;align-items:center;margin-bottom:6px}.sgnh .sp{flex:1}
+.sgnh .seg button{padding:6px 14px;font-size:14px}
+.sgstop textarea{display:block;width:100%;border:1px solid var(--line2);border-radius:9px;padding:10px 12px;background:var(--paper);color:var(--ink);font-size:18px;line-height:1.65;resize:none;overflow:hidden}
+.sgstop textarea::placeholder{color:var(--ink2)}
+.sgstop textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.sgclaim{margin-top:24px;padding-top:18px;border-top:1px solid var(--line)}
+.sgstop .sgwarn{margin:16px 0 0;color:var(--danger)}
+.sgnav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px}.sgnav .btn{min-height:42px}
+.sgok{display:block;color:var(--accent);font-size:13px;margin-top:2px}
+.hm-seg{font-size:13.5px;color:var(--accent);margin:0 0 8px}
+@media (max-width:640px){.proj.segm #panes{display:none}}
