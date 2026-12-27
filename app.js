@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-27.77';
+const BUILD = '2026-12-27.78';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -21,6 +21,7 @@ const ICONS = {
   check: '<path d="M5 12l5 5L20 7"/>',
   down: '<path d="M12 4v12M6 12l6 6 6-6"/><path d="M5 20h14"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
 };
 const ic = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 
@@ -429,21 +430,13 @@ const Folders = {
   async adopt(id, like) { const r = await this.load(), f = like ? r.in[like] : curFolder; if (f && r.folders.some(x => x.id === f)) await this.set([id], f); },   // שיעור שנוצר בתוך תיקייה נשאר בה
 };
 const lessonsN = n => n === 1 ? 'שיעור אחד' : n ? `${n} שיעורים` : 'אין בה עדיין שיעורים';
-function homeCard(p) {
-  const s = projStats(p); return `
-        <article class="hm-card" data-id="${p.id}" tabindex="0">
-          <div class="hm-ctop"><h3>${esc(p.title)}</h3><button class="ib" data-pop data-more="${p.id}" aria-label="אפשרויות">${ic('more')}</button></div>
-          <div class="hm-meta"><span>${fmt(s.words)} מילים</span><span>${s.topics ? s.topics + ' נושאים' : 'בלי נושאים עדיין'}</span>${s.heads ? `<span>${s.heads} כותרות</span>` : ''}</div>
-          ${typeof segCard === 'function' ? segCard(p) : ''}<div class="hm-prog"><i style="width:${s.pct}%"></i></div>
-          <div class="hm-foot"><span>${s.pct}% תחת נושא</span><span>${ago(p.updated)}</span></div>
-        </article>`;
+function homeCard(p) {                                             // שורה אחת לפרויקט: שם, היקף, מתי נגעו בו. כל השאר – בתוך הפרויקט
+  return `
+        <article class="hm-row" data-id="${p.id}" tabindex="0"><span class="hm-fic">${ic('doc')}</span><div class="hm-rt"><h3>${esc(p.title)}</h3><p>${fmt(projStats(p).words)} מילים · נערך ${ago(p.updated)}</p></div><button class="ib" data-pop data-more="${p.id}" aria-label="אפשרויות">${ic('more')}</button></article>`;
 }
 function folderCard(f, L) {
   return `
-        <article class="hm-card hm-folder" data-f="${f.id}" tabindex="0">
-          <div class="hm-ctop"><span class="hm-fic">${ic('folder')}</span><h3>${esc(f.name)}</h3><button class="ib" data-pop data-fmore="${f.id}" aria-label="אפשרויות התיקייה">${ic('more')}</button></div>
-          <div class="hm-meta"><span>${lessonsN(L.length)}</span>${L.length ? `<span>${fmt(L.reduce((n, p) => n + projStats(p).words, 0))} מילים</span>` : ''}</div>
-        </article>`;
+        <article class="hm-row hm-folder" data-f="${f.id}" tabindex="0"><span class="hm-fic">${ic('folder')}</span><div class="hm-rt"><h3>${esc(f.name)}</h3><p>${lessonsN(L.length)}${L.length ? ` · ${fmt(L.reduce((n, p) => n + projStats(p).words, 0))} מילים` : ''}</p></div><button class="ib" data-pop data-fmore="${f.id}" aria-label="אפשרויות התיקייה">${ic('more')}</button></article>`;
 }
 function folderMenu(b, fid) {
   const pop = openPop(b, `<div class="menu"><button data-a="ed">שינוי שם ובחירת שיעורים</button><button data-a="rm" class="dz">פירוק התיקייה (השיעורים נשארים)</button></div>`);
@@ -492,28 +485,21 @@ async function home() {
   history.replaceState(null, '', cur ? '#f:' + cur.id : location.pathname);
   const list = cur ? all.filter(p => fof(p) === cur.id).sort((a, b) => a.title.localeCompare(b.title, 'he', { numeric: true })) : all.filter(p => !fof(p));
   const inF = f => all.filter(p => fof(p) === f.id);
-  const cards = list.map(homeCard).join(''), path = typeof segPath === 'function' ? segPath(cur ? list : all) : null;
+  const cards = list.map(homeCard).join(''), path = cur && typeof segPath === 'function' ? segPath(list) : null;
   let persisted = false; try { persisted = await navigator.storage?.persisted?.(); } catch {}
   const lb = +localStorage.getItem('masechet.lastBackup') || 0;
   $('#app').innerHTML = `<div class="hm">
     ${cur ? `<header class="hm-fhead">
-      <button class="hm-link hm-up" id="fback">${ic('back')} כל השיעורים</button>
+      <button class="hm-link hm-up" id="fback">${ic('back')} כל הפרויקטים</button>
       <div class="hm-fttl"><span class="hm-fic">${ic('folder')}</span><h1>${esc(cur.name)}</h1><button class="ib" data-pop id="fmore" aria-label="אפשרויות התיקייה">${ic('more')}</button></div>
       <p class="hm-tag">${lessonsN(list.length)}</p>
-    </header>` : `<header class="hm-hero">
-      <img class="hm-emb" src="icons/emblem.png" alt="">
-      <h1 class="hm-title">מסכת</h1>
-      <p class="hm-tag">קוראים, ממפים לנושאים, ובונים שלד רעיוני לעריכה</p>
-      <div class="hm-orn" aria-hidden="true"><span></span><i></i><span></span></div>
-      <button class="hm-new" id="hn">${ic('plus')} שיעור חדש</button>
-    </header>`}
+    </header>` : `<header class="hm-top"><img class="hm-emb" src="icons/emblem.png" alt=""><h1 class="hm-title">מסכת</h1><button class="hm-new" id="hn">${ic('plus')} שיעור חדש</button></header>`}
     <section class="hm-list">
-      ${cur ? `<div class="hm-sec"><button class="btn" id="hn">${ic('plus')} שיעור חדש</button><button class="btn" id="fadd">הוספה והוצאה של שיעורים</button></div>
-        ${path ? segPathHTML(path) + '<div class="hm-sec"><h2>כל השיעורים בתיקייה</h2></div>' : ''}${list.length ? `<div class="hm-grid">${cards}</div>` : '<div class="hm-empty"><h2>התיקייה ריקה</h2><p>אפשר להכניס אליה שיעורים קיימים, או ליצור בה שיעור חדש.</p></div>'}`
-      : all.length ? `${path ? `<div class="rp">${segContHTML(path)}</div>` : ''}
-        <div class="hm-sec"><h2>תיקיות</h2>${F.folders.length ? `<span>${F.folders.length}</span>` : ''}<button class="hm-link hm-nf" id="fnew">${ic('plus')} תיקייה חדשה</button></div>
-        ${F.folders.length ? `<div class="hm-grid">${F.folders.map(f => folderCard(f, inF(f))).join('')}</div>` : ''}
-        ${list.length ? `<div class="hm-sec"><h2>${F.folders.length ? 'שיעורים שאינם בתיקייה' : 'השיעורים שלך'}</h2><span>${list.length}</span></div><div class="hm-grid">${cards}</div>` : ''}`
+      ${cur ? `${path ? segPathHTML(path) : ''}
+        ${!list.length ? '<div class="hm-empty"><h2>התיקייה ריקה</h2><p>אפשר להכניס אליה שיעורים קיימים, או ליצור בה שיעור חדש.</p></div>' : path ? `<details class="hm-all"><summary>כל השיעורים לפי מספר</summary><div class="hm-rows">${cards}</div></details>` : `<div class="hm-rows">${cards}</div>`}
+        <div class="hm-sec hm-acts"><button class="btn" id="hn">${ic('plus')} שיעור חדש</button><button class="btn" id="fadd">הוספה והוצאה של שיעורים</button></div>`
+      : all.length ? `<div class="hm-sec"><h2>הפרויקטים</h2><button class="hm-link hm-nf" id="fnew">${ic('plus')} תיקייה חדשה</button></div>
+        <div class="hm-rows">${F.folders.map(f => folderCard(f, inF(f))).join('')}${cards}</div>`
       : `<div class="hm-empty"><h2>מתחילים בשיעור הראשון</h2><p>מעלים קובץ Word או מדביקים תמלול, עורכים, וכותבים בתוך הטקסט שורות נושא (#) – והשלד נבנה מהן.</p></div>`}
     </section>
     <footer class="hm-bottom">
@@ -539,7 +525,7 @@ async function home() {
   if (path) segPathBind(path);
   $$('.hm-folder').forEach(r => { const go = () => { curFolder = r.dataset.f; home(); scrollTo(0, 0); }; r.onclick = e => { if (!e.target.closest('[data-fmore]')) go(); }; r.onkeydown = e => { if (e.key === 'Enter' && e.target === r) go(); }; });
   $$('[data-fmore]').forEach(b => b.onclick = e => { e.stopPropagation(); folderMenu(b, b.dataset.fmore); });
-  $$('.hm-card[data-id]').forEach(r => { r.onclick = e => { if (!e.target.closest('[data-more]')) openProject(r.dataset.id); }; r.onkeydown = e => { if (e.key === 'Enter') openProject(r.dataset.id); }; });
+  $$('.hm-row[data-id]').forEach(r => { r.onclick = e => { if (!e.target.closest('[data-more]')) openProject(r.dataset.id); }; r.onkeydown = e => { if (e.key === 'Enter' && e.target === r) openProject(r.dataset.id); }; });
   $$('[data-more]').forEach(b => b.onclick = e => {
     e.stopPropagation(); const id = b.dataset.more;
     const pop = openPop(b, `<div class="menu"><button data-a="mv">העברה לתיקייה</button>${F.folders.some(f => f.id === F.in[id]) ? '<button data-a="out">הוצאה מהתיקייה</button>' : ''}<button data-a="dup">שכפול</button><button data-a="del" class="dz">מחיקת השיעור</button></div>`);

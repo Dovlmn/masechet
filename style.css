@@ -728,7 +728,6 @@ section.tpgrid+section.tpgrid{margin-top:56px;border-top:2px solid var(--line2);
 .sgstop .sgwarn{margin:16px 0 0;color:var(--danger)}
 .sgnav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px}.sgnav .btn{min-height:42px}
 .sgok{display:block;color:var(--accent);font-size:13px;margin-top:2px}
-.hm-seg{font-size:13.5px;color:var(--accent);margin:0 0 8px}
 @media (max-width:640px){.proj.segm #panes{display:none}}
 
 .rp{margin:0 0 30px;font-family:var(--sans)}
@@ -743,3 +742,36 @@ section.tpgrid+section.tpgrid{margin-top:56px;border-top:2px solid var(--line2);
 .rp-i:hover,.rp-go:hover{filter:brightness(.98)}.rp-i:focus-visible,.rp-go:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .rp .hm-sec{flex-wrap:wrap}.rp .hm-sec h2{white-space:nowrap}
 .sgdb{border-bottom:1px dashed var(--accent)}
+/* עמוד הבית: כותרת קצרה ורשימה אחת */
+.hm-top{display:flex;align-items:center;gap:14px;width:min(820px,100%);margin:0 auto;padding:26px 24px 10px}
+.hm-top .hm-emb{width:58px;height:58px;padding:7px}
+.hm-top .hm-title{flex:1;font-size:36px;margin:0}
+.hm-top .hm-new{padding:10px 18px;font-size:16px;box-shadow:none}
+.hm-list,.hm-fhead,.hm-bottom{width:min(820px,100%)}
+.hm-rows{background:var(--sheet);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.hm-row{display:flex;align-items:center;gap:14px;padding:14px 16px;cursor:pointer}
+.hm-row+.hm-row{border-top:1px solid var(--line)}
+.hm-row:hover{background:color-mix(in srgb,var(--emb-gold) 7%,var(--sheet))}
+.hm-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.hm-row .hm-fic{margin:0}.hm-row:not(.hm-folder) .hm-fic{opacity:.55}
+.hm-row.hm-folder{background:none}.hm-row.hm-folder::before{content:none}.hm-row.hm-folder:hover{background:color-mix(in srgb,var(--emb-gold) 7%,var(--sheet))}
+.hm-rt{flex:1;min-width:0}.hm-rt h3{margin:0;font-family:var(--serif);font-weight:500;font-size:20px;line-height:1.35;overflow-wrap:anywhere}
+.hm-rt p{margin:2px 0 0;font-size:14px;color:var(--ink2)}
+.hm-acts{margin-top:22px;flex-wrap:wrap}
+.hm-all{margin-top:8px}.hm-all summary{cursor:pointer;font-weight:600;color:var(--ink2);padding:8px 0}.hm-all .hm-rows{margin-top:8px}
+/* הפתקים */
+.nt-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0 16px;font-family:var(--sans)}.nt-top b{font-size:20px;color:var(--accent)}.nt-top .sp,.nt-h .sp{flex:1}
+.nt{background:var(--sheet);border:1px solid var(--line2);border-radius:12px;padding:12px 16px 12px;margin:0 0 14px;font-family:var(--sans);transition:border-color .2s,box-shadow .2s}
+.nt.hit{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+.nt-h{display:flex;gap:16px;align-items:center;font-size:14px}.nt-h .lnk{font-size:14px;min-height:32px}.nt-rm{opacity:.65}
+.nt textarea{display:block;width:100%;border:0;background:none;color:var(--ink);font-size:18px;line-height:1.65;resize:none;overflow:hidden;padding:4px 0;margin:0 0 6px}
+.nt textarea:focus-visible{outline:none;box-shadow:0 1px 0 var(--accent)}
+.nt-l{display:flex;align-items:center;gap:4px;background:var(--accent-bg);border-radius:8px;margin:0 0 6px}.nt-l>button:first-child{flex:1;text-align:start;padding:8px 12px;font-size:15px;line-height:1.5;color:var(--ink)}.nt-l b{font-weight:500}.nt-l small{display:block;color:var(--accent);font-size:14px}
+.nt-add{font-size:14.5px;min-height:32px}
+.nt-g{margin:0 0 30px}.nt-g h2{font-family:var(--sans);font-size:16px;font-weight:600;color:var(--ink2);margin:0 0 10px}
+.nt-g:not(.nt-rest){border-inline-start:3px solid var(--accent);padding-inline-start:14px}
+.nt-claim{background:var(--accent-bg);border-radius:12px;padding:12px 16px;margin:0 0 18px;font-family:var(--sans)}.nt-claim b{color:var(--accent);font-size:14.5px}.nt-claim p{margin:4px 0 0;font-size:18px;line-height:1.6;white-space:pre-wrap}
+.nt-new{margin:4px 0 90px;min-height:42px}
+.nt-empty{text-align:center;padding:60px 16px;font-family:var(--sans)}.nt-empty h2{font-size:21px;font-weight:600;margin:0 0 8px}.nt-empty p{color:var(--ink2);font-size:16.5px;line-height:1.7;max-width:430px;margin:0 auto 20px}
+.nt-q{color:var(--ink2);margin:0 0 12px}
+@media (max-width:640px){.modes .seg button{padding:8px 9px;font-size:14.5px}.hm-top{padding:18px 16px 6px;gap:10px}.hm-top .hm-emb{width:46px;height:46px;padding:5px}.hm-top .hm-title{font-size:30px}.hm-top .hm-new{padding:9px 14px;font-size:15px}.hm-list{padding-inline:14px}}

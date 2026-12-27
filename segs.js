@@ -1,7 +1,7 @@
 /* מסכת – קריאה במקטעים: שיעור שלם, מתחילתו ועד סופו, מקטע אחרי מקטע, ובסוף כל מקטע עצירה לכתיבת פתקים.
    הטקסט של השיעור לא משתנה. הכול נשמר ב־P.rd = {on, i, ends:[מזהה הפסקה האחרונה בכל מקטע], notes:[{id,pid,who,t,at}], claim}. */
 'use strict';
-const SEGS_V = '2026-12-27.77';
+const SEGS_V = '2026-12-27.78';
 const SEG_W = 1700;                                                // אורך רצוי של מקטע, במילים
 const segRows = () => P.paras.filter(p => !p.del && plain(p.html).trim());
 
@@ -113,7 +113,7 @@ function segCut(pid) {                                             // הזזת �
 function segText() {
   const S = segList(), L = [P.title, ''];
   S.forEach((s, i) => { const N = s.notes.filter(n => n.t.trim()); if (!N.length) return; const f = s.paras.find(p => p.t === 'p' && !isMeta(ptext(p)));
-    L.push(`מקטע ${i + 1} מתוך ${S.length} (מתחיל ב: "${ptext(f || s.paras[0]).trim().split(/\s+/).slice(0, 7).join(' ')}…")`); N.forEach(n => L.push(`${segWho(n)}: ${n.t.trim()}`)); L.push(''); });
+    L.push(`מקטע ${i + 1} מתוך ${S.length} (מתחיל ב: "${ptext(f || s.paras[0]).trim().split(/\s+/).slice(0, 7).join(' ')}…")`); N.forEach(n => { L.push(`${segWho(n)}: ${n.t.trim()}`); for (const l of P.rd.links || []) { const o = (l.a === n.id || l.b === n.id) && P.rd.notes.find(x => x.id === (l.a === n.id ? l.b : l.a)); if (o && o.t.trim()) L.push(`  ← קשור ל"${noteCut(o)}"${l.why ? ': ' + l.why : ''}`); } }); L.push(''); });
   if ((P.rd.claim || '').trim()) L.push('הטענה: ' + P.rd.claim.trim());
   return L.join('\n').trim();
 }
@@ -127,12 +127,69 @@ function segSide(side) {                                           // בצד: ר
   side.innerHTML = `<div class="sk-hd"><b>המקטעים</b><span>${S.filter(segDone).length} מתוך ${S.length} עם פתקים</span></div>
     <ol class="sk">${S.map((s, k) => `<li><button class="sk-t${k === i ? ' here' : ''}" data-sg="${k}"${k === i ? ' aria-current="true"' : ''}><span class="nm">מקטע ${k + 1}${segDone(s) ? `<small class="sgok">${(n => n === 1 ? 'פתק אחד' : n + ' פתקים')(s.notes.filter(n => n.t.trim()).length)}</small>` : ''}</span><span class="w">${fmt(s.w)}</span></button></li>`).join('')}</ol>
     <p class="sk-help">כדי לסיים מקטע במקום אחר, לוחצים על הפסקה שבה רוצים לעצור.</p>`;
-  side.onclick = e => { const b = e.target.closest('[data-sg]'); if (b) segGo(+b.dataset.sg); };
+  side.onclick = e => { const b = e.target.closest('[data-sg]'); if (!b) return; if (view.mode === 'notes') { P.rd.i = +b.dataset.sg; save(); setMode('seg'); } else segGo(+b.dataset.sg); };
 }
-function segCard(p) {                                              // שורה בכרטיס השיעור במסך הפתיחה
-  if (!p.rd?.on || !p.rd.ends?.length) return '';
-  const n = (p.rd.notes || []).filter(x => (x.t || '').trim()).length;
-  return `<div class="hm-seg">מקטע ${Math.min(p.rd.i + 1, p.rd.ends.length)} מתוך ${p.rd.ends.length} · ${n === 0 ? 'עוד אין פתקים' : n === 1 ? 'פתק אחד' : n + ' פתקים'}</div>`;
+
+/* ---------- הפתקים: כל מה שנכתב בפרויקט, במקום אחד, ובקשרים שבין פתק לפתק ----------
+   הקשרים נשמרים ב־P.rd.links = [{a, b, why}], והקשר דו־כיווני. */
+let notesBy = null;
+const noteCut = n => { const w = n.t.trim().split(/\s+/); return w.slice(0, 9).join(' ') + (w.length > 9 ? '…' : ''); };
+function notesAll() { const L = []; segList().forEach((s, i) => s.notes.forEach(n => { if (n.t.trim() || n.id === notesNew) L.push({ n, i }); })); return L; }
+let notesNew = null;
+const noteLinks = ids => (P.rd.links ||= []).filter(l => ids.has(l.a) && ids.has(l.b));
+function renderNotes() {
+  const col = $('#col'), has = P.rd?.ends?.length; if (panes.m === 'draft') setPanes('src');
+  const L = has ? notesAll() : [];
+  if (!L.length && !(P.rd?.claim || '').trim()) {
+    col.innerHTML = `<div class="nt-empty"><h2>כאן יהיו כל הפתקים של הפרויקט</h2><p>כותבים אותם תוך כדי קריאה, בסוף כל מקטע. כאן רואים את כולם יחד ומקשרים ביניהם.</p><button class="btn pri" data-start>לקריאה במקטעים</button></div>`;
+    col.onclick = e => { if (e.target.closest('[data-start]')) { lastPid = null; setMode('seg'); } };
+    return modeBar();
+  }
+  const by = new Map(L.map(x => [x.n.id, x])), K = noteLinks(new Set(by.keys())), mode = notesBy || (K.length ? 'links' : 'order');
+  const of = id => K.filter(l => l.a === id || l.b === id);
+  const card = ({ n, i }) => `<article class="nt" data-n="${n.id}"><div class="nt-h"><button class="lnk" data-who title="לחיצה מחליפה">${segWho(n)}</button><button class="lnk" data-sgo="${i}">מקטע ${i + 1}</button><span class="sp"></span><button class="lnk nt-rm" data-rm>מחיקה</button></div>
+    <textarea dir="rtl" rows="1" aria-label="פתק ממקטע ${i + 1}">${esc(n.t)}</textarea>
+    ${of(n.id).map(l => { const o = by.get(l.a === n.id ? l.b : l.a).n; return `<div class="nt-l"><button data-to="${o.id}"><b>${esc(noteCut(o))}</b>${l.why ? `<small>${esc(l.why)}</small>` : ''}</button><button class="ib" data-un="${o.id}" aria-label="ביטול הקשר">×</button></div>`; }).join('')}
+    ${L.length > 1 ? '<button class="lnk nt-add" data-link>+ קישור לפתק אחר</button>' : ''}</article>`;
+  let body;
+  if (mode === 'links' && L.length) {                              // פתקים שקשורים זה לזה, במישרין או דרך פתק אחר, עומדים יחד
+    const seen = new Set(), G = [];
+    for (const x of L) { if (seen.has(x.n.id) || !of(x.n.id).length) continue; const g = [], q = [x.n.id]; seen.add(x.n.id);
+      while (q.length) { const id = q.shift(); g.push(by.get(id)); for (const l of of(id)) { const o = l.a === id ? l.b : l.a; if (!seen.has(o)) { seen.add(o); q.push(o); } } } G.push(g); }
+    G.sort((a, b) => b.length - a.length); const rest = L.filter(x => !seen.has(x.n.id));
+    body = G.map(g => `<section class="nt-g"><h2>${g.length} פתקים קשורים</h2>${g.map(card).join('')}</section>`).join('') + (rest.length ? `<section class="nt-g nt-rest"><h2>עוד לא קושרו (${rest.length})</h2>${rest.map(card).join('')}</section>` : '');
+  } else body = L.map(card).join('');
+  col.innerHTML = `<div class="nt-top"><b>${segNotesT(L.length)}</b>${L.length > 1 ? `<div class="seg sm" role="group" aria-label="סידור הפתקים"><button data-by="links" class="${mode === 'links' ? 'on' : ''}">לפי קשרים</button><button data-by="order" class="${mode === 'order' ? 'on' : ''}">לפי סדר הקריאה</button></div>` : ''}<span class="sp"></span><button class="lnk" data-copy>העתקת הכול</button></div>
+    ${(P.rd.claim || '').trim() ? `<div class="nt-claim"><b>הטענה</b><p>${esc(P.rd.claim)}</p></div>` : ''}${body}<button class="btn nt-new" data-new>פתק חדש</button>`;
+  modeBar();
+  const grow = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
+  $$('textarea', col).forEach(t => { grow(t); t.oninput = () => { grow(t); const n = P.rd.notes.find(x => x.id === t.closest('[data-n]').dataset.n); if (n) { n.t = t.value; n.at = Date.now(); if (n.id === notesNew && n.t.trim()) notesNew = null; save(); } }; });
+  const again = () => { const m = $('#main'), y = m.scrollTop; renderNotes(); renderSide(); m.scrollTop = y; };
+  col.onclick = e => {
+    const q = x => e.target.closest(x), id = q('[data-n]')?.dataset.n, n = id && P.rd.notes.find(x => x.id === id);
+    if (q('[data-by]')) { notesBy = q('[data-by]').dataset.by; return again(); }
+    if (q('[data-copy]')) return segCopy();
+    if (q('[data-new]')) { const s = segList()[segNo()], x = { id: uid(), pid: s.paras[s.paras.length - 1].id, i: segNo(), who: 'me', t: '', at: Date.now() }; notesNew = x.id; P.rd.notes.push(x); save(); again(); $(`[data-n="${x.id}"] textarea`)?.focus(); return; }
+    if (!n) return;
+    if (q('[data-sgo]')) { P.rd.i = +q('[data-sgo]').dataset.sgo; save(); return setMode('seg'); }
+    if (q('[data-who]')) { n.who = n.who === 'me' ? 'rav' : 'me'; save(); q('[data-who]').textContent = segWho(n); return; }
+    if (q('[data-to]')) { const t = $(`.nt[data-n="${q('[data-to]').dataset.to}"]`); t?.scrollIntoView({ block: 'center', behavior: 'smooth' }); t?.classList.add('hit'); setTimeout(() => t?.classList.remove('hit'), 1600); return; }
+    if (q('[data-un]')) { const o = q('[data-un]').dataset.un, old = P.rd.links; P.rd.links = old.filter(l => !((l.a === id && l.b === o) || (l.b === id && l.a === o))); save(); again(); return toast('הקשר בוטל', () => { P.rd.links = old; save(); again(); }); }
+    if (q('[data-rm]')) { const k = P.rd.notes.indexOf(n); P.rd.notes.splice(k, 1); save(); again(); return toast('הפתק נמחק', () => { P.rd.notes.splice(k, 0, n); save(); again(); }); }
+    if (q('[data-link]')) return noteLinkDialog(n, L, again);
+  };
+}
+function noteLinkDialog(n, L, done) {
+  const linked = new Set((P.rd.links || []).flatMap(l => l.a === n.id ? [l.b] : l.b === n.id ? [l.a] : [])), O = L.filter(x => x.n.id !== n.id && !linked.has(x.n.id) && x.n.t.trim());
+  if (!n.t.trim()) return toast('קודם כותבים משהו בפתק'); if (!O.length) return toast('הפתק כבר מקושר לכל האחרים');
+  const w = dlg(`<h2>לאיזה פתק זה מתקשר?</h2><p class="nt-q">${esc(noteCut(n))}</p>
+    <label for="nwhy">מה הקשר? (לא חובה, אבל זה מה שייזכר)</label><input type="text" id="nwhy" placeholder="למשל: אותו רעיון מהצד השני">
+    ${O.length > 8 ? '<input type="search" id="nfind" placeholder="חיפוש בפתקים" aria-label="חיפוש בפתקים">' : ''}
+    <div class="fl">${O.map(x => `<button class="fl-i" data-o="${x.n.id}"><span>${esc(x.n.t.trim().slice(0, 160))}<small>${segWho(x.n)}, מקטע ${x.i + 1}</small></span></button>`).join('')}</div>
+    <div class="row"><button class="btn" id="nc">ביטול</button></div>`);
+  $('#nc', w).onclick = closeDlg; const f = $('#nfind', w);
+  if (f) f.oninput = () => O.forEach(x => { $(`[data-o="${x.n.id}"]`, w).hidden = !x.n.t.includes(f.value.trim()); });
+  $$('[data-o]', w).forEach(b => b.onclick = () => { (P.rd.links ||= []).push({ a: n.id, b: b.dataset.o, why: $('#nwhy', w).value.trim() }); save(); closeDlg(); done(); toast('הפתקים קושרו'); });
 }
 
 /* ---------- סדר הקריאה: מסלול בין שיעורים שלמים, עם המשך מהמקום שבו עצרו ---------- */
