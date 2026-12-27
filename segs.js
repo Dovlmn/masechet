@@ -1,7 +1,7 @@
 /* מסכת – קריאה במקטעים: שיעור שלם, מתחילתו ועד סופו, מקטע אחרי מקטע, ובסוף כל מקטע עצירה לכתיבת פתקים.
    הטקסט של השיעור לא משתנה. הכול נשמר ב־P.rd = {on, i, ends:[מזהה הפסקה האחרונה בכל מקטע], notes:[{id,pid,who,t,at}], claim}. */
 'use strict';
-const SEGS_V = '2026-12-27.76';
+const SEGS_V = '2026-12-27.77';
 const SEG_W = 1700;                                                // אורך רצוי של מקטע, במילים
 const segRows = () => P.paras.filter(p => !p.del && plain(p.html).trim());
 
@@ -46,6 +46,12 @@ const segWho = n => n.who === 'me' ? 'אני חושב' : 'הרב אומר';
 const segNoteHTML = (n, k) => `<div class="sgnote" data-n="${n.id}"><div class="sgnh"><div class="seg" role="group" aria-label="של מי הרעיון"><button data-who="rav" class="${n.who !== 'me' ? 'on' : ''}" aria-pressed="${n.who !== 'me'}">הרב אומר</button><button data-who="me" class="${n.who === 'me' ? 'on' : ''}" aria-pressed="${n.who === 'me'}">אני חושב</button></div><span class="sp"></span>${n.t || k ? '<button class="lnk" data-rm>מחיקה</button>' : ''}</div>
   <textarea dir="rtl" rows="4" placeholder="רעיון אחד, במילים שלך, כאילו אתה מסביר לחבר" aria-label="פתק ${k + 1}">${esc(n.t)}</textarea></div>`;
 
+function segMarks(p, t) {                                         // ספקות בניקוי: קו מקווקו עדין, ובו מה שנשמע בתמלול. רק בפסקה בלי עיצוב פנימי
+  const C = (P.cards || []).filter(c => c.pid === p.id && !c.st && c.e > c.s && t.slice(c.s, c.e) === c.a).sort((a, b) => a.s - b.s);
+  if (!C.length || /<(?!br)/.test(p.html) || plain(p.html) !== t) return p.html;
+  let o = '', at = 0; for (const c of C) { if (c.s < at) continue; o += esc(t.slice(at, c.s)) + `<span class="sgdb" title="${esc('בתמלול: ' + (c.heard || '') + (c.note ? '. ' + c.note : ''))}">${esc(c.a)}</span>`; at = c.e; }
+  return o + esc(t.slice(at));
+}
 function renderSegs() {
   const fresh = !P.rd?.on, r = segInit(), S = segList(), i = segNo(), s = S[i], col = $('#col'), last = i === S.length - 1;
   if (panes.m === 'draft') setPanes('src');
@@ -57,7 +63,7 @@ function renderSegs() {
     const t = ptext(p), l = hLevel(t);
     if (l) return `<p class="h${l}" data-id="${p.id}">${esc(l === 1 ? uName(t) : hName(t))}</p>`;
     const m = meta && isMeta(t); meta = false;
-    return m ? `<p class="meta">${esc(t.replace(/,?\s*https?:\S+/g, ''))}</p>` : `<p class="${p.q ? 'q' : ''}" data-id="${p.id}">${p.html}</p>`;
+    return m ? `<p class="meta">${esc(t.replace(/,?\s*https?:\S+/g, ''))}</p>` : `<p class="${p.q ? 'q' : ''}" data-id="${p.id}">${segMarks(p, t)}</p>`;
   }).join('');
   col.innerHTML = `<div class="sghd"><b>מקטע ${i + 1} מתוך ${S.length}</b><span>${fmt(s.w)} מילים, כ־${segMin(s.w)} דקות</span></div>
     ${prev.length ? `<section class="sgprev"><h2>מה כתבת במקטע הקודם</h2>${prev.map(n => `<p><i>${segWho(n)}:</i> ${esc(n.t)}</p>`).join('')}</section>` : ''}
@@ -66,9 +72,9 @@ function renderSegs() {
       <p>פתק אחד עד שלושה, 3–5 משפטים כל אחד. מה הוא אמר כאן, ומה תפס אותך או הפריע לך?</p>
       <div id="sgnotes">${s.notes.map(segNoteHTML).join('')}</div>
       <button class="btn" data-add>פתק נוסף</button>
-      ${last ? `<div class="sgclaim"><h2>סיימת את השיעור</h2><p>מה הטענה של השיעור כולו? משפט אחד עד שלושה.</p><textarea id="sgclaim" dir="rtl" rows="3" aria-label="הטענה של השיעור">${esc(r.claim || '')}</textarea></div>` : ''}
+      ${last ? `<div class="sgclaim"><h2>${isSeries(P) ? 'סיימת את השיעור' : 'סיימת לקרוא'}</h2><p>מה הטענה ${isSeries(P) ? 'של השיעור כולו' : 'של הדברים כולם'}? משפט אחד עד שלושה.</p><textarea id="sgclaim" dir="rtl" rows="3" aria-label="הטענה">${esc(r.claim || '')}</textarea></div>` : ''}
       <p class="sgwarn" id="sgwarn" role="status" hidden>עוד לא כתבת פתק למקטע הזה. עכשיו הוא הכי טרי.</p>
-      <div class="sgnav">${last ? '<span id="sgnx"></span><button class="btn" data-copy>העתקת כל הפתקים של השיעור</button>' : '<button class="btn pri" data-next>למקטע הבא</button>'}${i ? '<button class="btn" data-prev>למקטע הקודם</button>' : ''}${last ? '' : '<button class="lnk" data-copy>העתקת הפתקים</button>'}</div>
+      <div class="sgnav">${last ? '<span id="sgnx"></span><button class="btn" data-copy>העתקת כל הפתקים</button>' : '<button class="btn pri" data-next>למקטע הבא</button>'}${i ? '<button class="btn" data-prev>למקטע הקודם</button>' : ''}${last ? '' : '<button class="lnk" data-copy>העתקת הפתקים</button>'}</div>
     </section>`;
   applyPref(); modeBar();
   if (last) segNextLesson().then(p => { const x = $('#sgnx'); if (x && p) x.outerHTML = `<button class="btn pri" data-lesson="${p.id}" data-l="${esc('לשיעור הבא: ' + p.title)}">לשיעור הבא: ${esc(p.title)}</button>`; });
@@ -108,7 +114,7 @@ function segText() {
   const S = segList(), L = [P.title, ''];
   S.forEach((s, i) => { const N = s.notes.filter(n => n.t.trim()); if (!N.length) return; const f = s.paras.find(p => p.t === 'p' && !isMeta(ptext(p)));
     L.push(`מקטע ${i + 1} מתוך ${S.length} (מתחיל ב: "${ptext(f || s.paras[0]).trim().split(/\s+/).slice(0, 7).join(' ')}…")`); N.forEach(n => L.push(`${segWho(n)}: ${n.t.trim()}`)); L.push(''); });
-  if ((P.rd.claim || '').trim()) L.push('הטענה של השיעור: ' + P.rd.claim.trim());
+  if ((P.rd.claim || '').trim()) L.push('הטענה: ' + P.rd.claim.trim());
   return L.join('\n').trim();
 }
 async function segCopy() {

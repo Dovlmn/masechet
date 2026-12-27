@@ -2,7 +2,7 @@
    שלבים: 1. כל שיעור מחולק ליחידות רעיון  2. מכל היחידות של הסדרה נבנית רשימת נושאים  3. לכל נושא נכתב טיעון מתוך הפסקאות שלו.
    התוצאה ב־P.tp = {status, model, topics:[{id,name,claim}], as:{מזהה פסקה: [מזהי נושאים]}, usage}. תוצאות הביניים ברשומה __tp_… עד הסיום. */
 'use strict';
-const TOPICS_V = '2026-12-27.76';
+const TOPICS_V = '2026-12-27.77';
 const TP_BLOCK = 5000, TP_MAX = 35000;
 const tpKey = id => 'tp:' + id, tpRid = id => '__tp_' + id;
 const lecN = p => (p?.paras || []).filter(x => lecName(ptext(x))).length;
@@ -237,14 +237,14 @@ function setMode(mode, pid, topic) {
 }
 function modeBar() {
   const col = $('#col'); if (!col || !P) return; $('#modes')?.remove();
-  if (!isSeries(P)) return;
+  const ser = isSeries(P); if (!ser && (P.cl || view.mode === 'topic')) return;   // גם רצף אחד, שאינו מחולק לשיעורים, נקרא במקטעים
   const m = document.createElement('div'); m.id = 'modes'; m.className = 'modes';
-  m.innerHTML = `<div class="seg" role="group" aria-label="תצוגה">${[['read', 'עריכה'], ['flow', 'קריאה'], ['seg', 'במקטעים'], ['topics', 'נושאים']].filter(([k]) => k !== 'topics' || !sideOpen()).map(([k, n]) => `<button data-v="${k}" class="${view.mode === k ? 'on' : ''}" aria-pressed="${view.mode === k}">${n}</button>`).join('')}</div>`;
+  m.innerHTML = `<div class="seg" role="group" aria-label="תצוגה">${[['read', 'עריכה'], ['flow', 'קריאה'], ['seg', 'במקטעים'], ['topics', 'נושאים']].filter(([k]) => k !== 'topics' || (ser && !sideOpen())).map(([k, n]) => `<button data-v="${k}" class="${view.mode === k ? 'on' : ''}" aria-pressed="${view.mode === k}">${n}</button>`).join('')}</div>`;
   m.onclick = e => { const k = e.target.closest('[data-v]')?.dataset.v; if (k && (k !== view.mode || view.topic)) { if (view.mode === 'seg' && P.rd) { P.rd.on = false; save(); } if (k === 'seg') lastPid = null; setMode(k); } };
   col.prepend(m); tpWide();
 }
 function tpWide() { const c = $('#col'); c?.classList.toggle('two', view.mode === 'topics' && !!$('.tpclaim') && $('#main').clientWidth >= 860); }
-addEventListener('resize', () => { if (P && $('#modes')) { const n = $$('#modes button').length === 4; if (n === sideOpen()) render(); else tpWide(); } });
+addEventListener('resize', () => { if (P && $('#modes') && isSeries(P)) { const n = $$('#modes button').length === 4; if (n === sideOpen()) render(); else tpWide(); } });
 function renderFlow() {                                             // השיעורים כסדרם, בלי סימונים, כפתורים או כרטיסים
   let meta = false;
   $('#col').innerHTML = `<div id="rd" class="ed rd" dir="rtl">${P.paras.filter(p => !p.del).map(p => {

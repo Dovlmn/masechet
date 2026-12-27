@@ -742,3 +742,4 @@ section.tpgrid+section.tpgrid{margin-top:56px;border-top:2px solid var(--line2);
 .rp details{margin-top:22px}.rp summary{cursor:pointer;font-size:16px;font-weight:600;color:var(--ink2);padding:6px 0}
 .rp-i:hover,.rp-go:hover{filter:brightness(.98)}.rp-i:focus-visible,.rp-go:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .rp .hm-sec{flex-wrap:wrap}.rp .hm-sec h2{white-space:nowrap}
+.sgdb{border-bottom:1px dashed var(--accent)}
