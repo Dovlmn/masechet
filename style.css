@@ -730,3 +730,15 @@ section.tpgrid+section.tpgrid{margin-top:56px;border-top:2px solid var(--line2);
 .sgok{display:block;color:var(--accent);font-size:13px;margin-top:2px}
 .hm-seg{font-size:13.5px;color:var(--accent);margin:0 0 8px}
 @media (max-width:640px){.proj.segm #panes{display:none}}
+
+.rp{margin:0 0 30px;font-family:var(--sans)}
+.rp h3{font-size:16px;font-weight:600;margin:22px 0 6px;color:var(--ink2)}
+.rp-go{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:start;padding:16px 18px;margin:6px 0 4px;background:var(--accent-bg);color:var(--ink);border:1px solid var(--accent);border-radius:12px}
+.rp-go small{font-size:14px;color:var(--accent);font-weight:600}.rp-go b{font-size:19px;font-weight:600;line-height:1.4}.rp-go span{font-size:14.5px;color:var(--ink2)}
+.rp ol{list-style:none;margin:0;padding:0}
+.rp-i{display:flex;gap:14px;align-items:baseline;width:100%;text-align:start;padding:11px 6px;border-bottom:1px solid var(--line);font-size:16.5px;line-height:1.45}
+.rp-i i{font-style:normal;min-width:24px;color:var(--ink2);font-size:15px}.rp-i small{display:block;font-size:13.5px;color:var(--ink2);margin-top:2px}
+.rp-i.here span{font-weight:600}.rp-i.here i,.rp-i.here small{color:var(--accent)}.rp-i.here small{font-weight:400}.rp-i.ok span{color:var(--ink2)}
+.rp details{margin-top:22px}.rp summary{cursor:pointer;font-size:16px;font-weight:600;color:var(--ink2);padding:6px 0}
+.rp-i:hover,.rp-go:hover{filter:brightness(.98)}.rp-i:focus-visible,.rp-go:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.rp .hm-sec{flex-wrap:wrap}.rp .hm-sec h2{white-space:nowrap}

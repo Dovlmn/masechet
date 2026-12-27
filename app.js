@@ -2,7 +2,7 @@
 /* ===== מסכת — כלי מיפוי נושאים לעריכה ===== */
 
 const APP_VERSION = 1;
-const BUILD = '2026-12-27.75';
+const BUILD = '2026-12-27.76';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -492,7 +492,7 @@ async function home() {
   history.replaceState(null, '', cur ? '#f:' + cur.id : location.pathname);
   const list = cur ? all.filter(p => fof(p) === cur.id).sort((a, b) => a.title.localeCompare(b.title, 'he', { numeric: true })) : all.filter(p => !fof(p));
   const inF = f => all.filter(p => fof(p) === f.id);
-  const cards = list.map(homeCard).join('');
+  const cards = list.map(homeCard).join(''), path = typeof segPath === 'function' ? segPath(cur ? list : all) : null;
   let persisted = false; try { persisted = await navigator.storage?.persisted?.(); } catch {}
   const lb = +localStorage.getItem('masechet.lastBackup') || 0;
   $('#app').innerHTML = `<div class="hm">
@@ -509,8 +509,8 @@ async function home() {
     </header>`}
     <section class="hm-list">
       ${cur ? `<div class="hm-sec"><button class="btn" id="hn">${ic('plus')} שיעור חדש</button><button class="btn" id="fadd">הוספה והוצאה של שיעורים</button></div>
-        ${list.length ? `<div class="hm-grid">${cards}</div>` : '<div class="hm-empty"><h2>התיקייה ריקה</h2><p>אפשר להכניס אליה שיעורים קיימים, או ליצור בה שיעור חדש.</p></div>'}`
-      : all.length ? `
+        ${path ? segPathHTML(path) + '<div class="hm-sec"><h2>כל השיעורים בתיקייה</h2></div>' : ''}${list.length ? `<div class="hm-grid">${cards}</div>` : '<div class="hm-empty"><h2>התיקייה ריקה</h2><p>אפשר להכניס אליה שיעורים קיימים, או ליצור בה שיעור חדש.</p></div>'}`
+      : all.length ? `${path ? `<div class="rp">${segContHTML(path)}</div>` : ''}
         <div class="hm-sec"><h2>תיקיות</h2>${F.folders.length ? `<span>${F.folders.length}</span>` : ''}<button class="hm-link hm-nf" id="fnew">${ic('plus')} תיקייה חדשה</button></div>
         ${F.folders.length ? `<div class="hm-grid">${F.folders.map(f => folderCard(f, inF(f))).join('')}</div>` : ''}
         ${list.length ? `<div class="hm-sec"><h2>${F.folders.length ? 'שיעורים שאינם בתיקייה' : 'השיעורים שלך'}</h2><span>${list.length}</span></div><div class="hm-grid">${cards}</div>` : ''}`
@@ -536,6 +536,7 @@ async function home() {
     $('#fadd').onclick = () => folderDialog(cur.id);
     $('#fmore').onclick = e => folderMenu(e.currentTarget, cur.id);
   } else if ($('#fnew')) $('#fnew').onclick = () => folderDialog();
+  if (path) segPathBind(path);
   $$('.hm-folder').forEach(r => { const go = () => { curFolder = r.dataset.f; home(); scrollTo(0, 0); }; r.onclick = e => { if (!e.target.closest('[data-fmore]')) go(); }; r.onkeydown = e => { if (e.key === 'Enter' && e.target === r) go(); }; });
   $$('[data-fmore]').forEach(b => b.onclick = e => { e.stopPropagation(); folderMenu(b, b.dataset.fmore); });
   $$('.hm-card[data-id]').forEach(r => { r.onclick = e => { if (!e.target.closest('[data-more]')) openProject(r.dataset.id); }; r.onkeydown = e => { if (e.key === 'Enter') openProject(r.dataset.id); }; });
