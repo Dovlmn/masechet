@@ -797,3 +797,42 @@ section.tpgrid+section.tpgrid{margin-top:56px;border-top:2px solid var(--line2);
 .ed2 .col.ntwide{max-width:1500px}.ntw.on{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:26px;align-items:start}
 .ntw.on .nts{position:sticky;top:62px;height:calc(100dvh - 190px)}.ntw.on .nts #rd{--edfs:20px;padding-bottom:40vh}
 .nt-p{margin:4px 0 10px;padding:10px 14px;background:var(--accent-bg);border-radius:8px;font-family:var(--serif);font-size:18px;line-height:1.65}.nt-p .lnk{display:block;font-family:var(--sans);font-size:14px;margin-top:6px;min-height:32px}
+/* מקטעים בתוך העורך */
+.sgov{position:absolute;inset:0;pointer-events:none;z-index:2}
+.sgov>*{pointer-events:auto}
+.sgend{position:absolute;inset-inline:22px;display:flex;align-items:center;gap:12px;font-family:var(--sans);font-size:13.5px;color:var(--mute);user-select:none}
+.sgend .ln{flex:1;height:0;border-top:1px dashed var(--line2)}
+.sgend b{font-weight:600;color:var(--ink2);white-space:nowrap}
+.sgend .lnk{white-space:nowrap;font-size:13.5px}
+.sgend.here b{color:var(--accent)}
+.sgend.ok b::after{content:"";}
+.pnm{position:absolute;inset-inline-start:-6px;width:24px;height:24px;display:grid;place-items:center;border:0;background:transparent;color:var(--accent);padding:0;border-radius:6px;cursor:pointer}
+.pnm svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7}
+.pnm i{position:absolute;top:-5px;inset-inline-start:-4px;font-style:normal;font-size:10px;font-family:var(--sans);background:var(--accent);color:#fff;border-radius:8px;padding:0 4px;line-height:14px}
+.pnm.add{color:var(--mute);opacity:.55}
+.pnm.add:hover{opacity:1;color:var(--accent)}
+.pnm.add b{position:absolute;bottom:-2px;inset-inline-start:-2px;font-size:11px;line-height:1}
+.pnm[hidden]{display:none}
+.pnf{position:fixed;z-index:60;display:flex;align-items:center;gap:5px;padding:5px 11px;border:1px solid var(--line2);border-radius:18px;background:var(--sheet);color:var(--accent);font-family:var(--sans);font-size:13.5px;box-shadow:0 6px 18px rgba(0,0,0,.14);cursor:pointer}
+.pnf svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8}
+.npop{width:min(380px,92vw);padding:12px 12px 8px}
+.npop-h{font-family:var(--sans);font-size:13px;color:var(--mute);margin-bottom:8px}
+.npn{margin-bottom:10px}
+.npn small{display:block;color:var(--mute);font-size:12px;margin-bottom:3px}
+.npn blockquote{margin:0 0 5px;padding:3px 10px 3px 0;border-right:3px solid var(--accent);color:var(--ink2);font-size:14px;font-family:var(--serif)}
+.npr{display:flex;gap:6px;align-items:flex-start}
+.npr textarea{flex:1;min-height:52px;resize:none;border:1px solid var(--line2);border-radius:8px;padding:7px 9px;font:inherit;font-size:15px;line-height:1.5;background:var(--paper);color:var(--ink)}
+.npop-f{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:8px;margin-top:4px}
+.npop-f .sp{flex:1}
+.nt-qt{margin:6px 0;padding:3px 10px 3px 0;border-right:3px solid var(--accent);color:var(--ink2);font-size:14.5px}
+.nbtn{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line2);border-radius:9px;background:var(--sheet);color:var(--ink);padding:4px 10px;font-size:13.5px;font-family:var(--sans);margin-inline-end:4px;cursor:pointer}
+.nbtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7}
+.nbtn i{font-style:normal;font-size:11px;background:var(--accent-bg);color:var(--accent);border-radius:8px;padding:0 6px;line-height:16px}
+.nbtn i:empty{display:none}
+.nbtn.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.orig-h{font-family:var(--sans);font-size:13.5px;color:var(--mute);background:var(--sheet);border:1px solid var(--line);border-radius:9px;padding:8px 12px;margin:4px 0 18px}
+@media (max-width:640px){.nbtn span{display:none}}
+.npr{width:100%}.npr textarea{width:100%;min-width:0;display:block}
+.menu.npop{width:min(380px,92vw);box-sizing:border-box}
+.npop button{width:auto;display:inline-flex;padding:4px 8px}
+.npop .npr .ib{flex:none;font-size:18px;color:var(--mute)}

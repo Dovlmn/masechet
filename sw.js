@@ -1,4 +1,4 @@
-const CACHE = 'masechet-v27';
+const CACHE = 'masechet-v28';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'clean.js', 'editor.js', 'topics.js', 'segs.js', 'terms-seed.js', 'manifest.webmanifest', 'vendor/jszip.min.js',
   'vendor/mammoth.browser.min.js', 'vendor/docx.iife.js',
   'fonts/frank-400.woff2', 'fonts/frank-500.woff2', 'fonts/frank-700.woff2', 'fonts/heebo-400.woff2', 'fonts/heebo-500.woff2',

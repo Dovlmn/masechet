@@ -1,6 +1,6 @@
 /* מסכת – משטח עריכה אחד: הטקסט כולו במקום אחד, ושורות שמתחילות ב־# הן נושאים (## חוליה). השלד נבנה מהן. */
 'use strict';
-const EDITOR_V = '2026-12-27.81';
+const EDITOR_V = '2026-12-31.82';
 
 /* ---------- זיהוי כותרות ---------- */
 const HRE = /^\s*(#{1,6})\s*/;
@@ -78,6 +78,7 @@ async function openProject2(id) {
       <div class="title" id="pt" contenteditable="plaintext-only" spellcheck="false"></div>
       <span class="sp"></span>
       <button id="syncbtn" class="ib" title="סנכרון" aria-label="סנכרון"><span id="syncst" class="syncst ${Sync.key ? Sync.state : 'off'}" title="${SYNC_LABEL[Sync.key ? Sync.state : 'off']}"></span></button>
+      <button class="nbtn" id="pnotes" title="כל הפתקים של השיעור">${ic('note')}<span>פתקים</span><i id="pncnt"></i></button>
       <div class="seg panes" id="panes" role="group" aria-label="חלונות"><button data-m="draft">טיוטה</button><button data-m="both" class="pboth">שניהם</button><button data-m="src">מקור</button></div>
       <button class="ib" id="px" data-pop aria-label="ייצוא">${ic('down')}</button>
     </div>
@@ -87,6 +88,7 @@ async function openProject2(id) {
     <section class="draft" id="draft" aria-label="טיוטה"></section>
     <aside class="lnkp" id="lnkp" aria-label="המקורות של הפסקה" hidden></aside></div>`;
   $('#pt').textContent = P.title;
+  $('#pnotes').onclick = () => setMode(view.mode === 'notes' ? 'read' : 'notes');
   initPanes();
   $('#pt').oninput = () => { P.title = $('#pt').textContent.trim() || 'שיעור ללא שם'; save(); };
   $('#pt').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } };
@@ -200,7 +202,7 @@ function renderDraft() {
       <button data-find class="ico" title="חיפוש בטיוטה (Ctrl+F)" aria-label="חיפוש בטיוטה"><svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16"><circle cx="10.5" cy="10.5" r="6" stroke="currentColor" stroke-width="2" fill="none"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       ${hasLinks() ? `<button data-lk class="${LK.on ? 'on' : ''}" title="כשעומדים על פסקה בטיוטה, מוצגות הפסקאות שלה מהמקור">מקורות לפסקה</button>` : ''}
       <span class="dwc" id="dwc"></span><span class="sp"></span>
-      ${has ? '<button id="dexp" title="ייצוא הטיוטה לקובץ Word">Word</button>' : ''}${hasLinks() ? '' : `<button id="dimp" title="העתקת הטקסט של השיעור לטיוטה, עם שורות הנושאים">${has ? 'ייבוא מחדש מהשיעור' : 'ייבוא מהשיעור'}</button>`}</div>
+      ${has ? '<button id="dexp" title="ייצוא הטיוטה לקובץ Word">Word</button>' : ''}${hasLinks() ? '' : `<button id="dimp" title="הטקסט עם השינויים שעשית במקטעים, עם שורות הנושאים, בלי הפתקים">ייבוא מהמקטעים</button><button id="dimpo" title="המקור כפי שהיה בהתחלה">ייבוא מהמקור</button>`}</div>
     ${findbarHTML("d")}
     <div class="dcol" id="dcol">${has ? '' : '<div class="dempty">הטיוטה ריקה. אפשר לכתוב כאן חופשי, או ללחוץ "ייבוא מהשיעור" כדי להתחיל מהטקסט הקיים.</div>'}
       <div id="dr" class="ed dr" contenteditable="true" dir="rtl" spellcheck="false">${draftParas().map(d => `<p class="${d.k === 'q' ? 'q' : ''}"${d.refs && d.refs.length ? ` data-refs="${esc(d.refs.join(' '))}"` : ''}>${d.html || '<br>'}</p>`).join('') || '<p><br></p>'}</div></div>`;
@@ -227,7 +229,7 @@ function renderDraft() {
     syncDraft();
   };
   wireFind('d'); markNotes();
-  if ($('#dimp')) $('#dimp').onclick = importDraft;
+  if ($('#dimp')) { $('#dimp').onclick = () => importDraft('segs'); $('#dimpo').onclick = () => importDraft('orig'); }
   if ($('#dexp')) $('#dexp').onclick = exportDraft;
   draftWc();
 }
@@ -252,16 +254,19 @@ function syncDraft() {
   P.draft = { paras, t: Date.now() }; save(); draftWc();
 }
 function draftWc() { const el = $('#dwc'); if (!el) return; const w = draftParas().reduce((a, d) => a + (plain(d.html).trim() ? plain(d.html).trim().split(/\s+/).length : 0), 0); el.textContent = w ? fmt(w) + ' מילים' : ''; }
-function importDraft() {
+function importDraft(from) {
   syncEd(); syncDraft();
   const prev = P.draft ? clone(P.draft) : null;
-  const paras = P.paras.filter(p => !p.del && plain(p.html).trim()).map(p => {
+  const O = (P.original || []).filter(o => plain(o.html || '').trim());
+  if (from === 'orig' && !O.length) return toast('לשיעור הזה לא נשמר מקור מקורי');
+  const paras = from === 'orig' ? O.map(o => o.t === 'h' ? { html: '#'.repeat(Math.min(2, o.lvl || 1)) + ' ' + o.html, k: 'h' } : { html: o.html, k: hLevel(plain(o.html)) ? 'h' : '' }) : P.paras.filter(p => !p.del && plain(p.html).trim()).map(p => {
     const l = hLevel(ptext(p));
     return l ? { html: p.html, k: 'h' } : { html: p.html, k: p.q ? 'q' : '' };
   });
   P.draft = { paras, t: Date.now() }; save(); renderDraft();
-  if (prev && prev.paras && prev.paras.length) toast('הטיוטה הוחלפה בטקסט של השיעור', () => { P.draft = prev; save(); renderDraft(); });
-  else toast('הטקסט יובא לטיוטה');
+  const w = from === 'orig' ? 'מהמקור' : 'מהמקטעים';
+  if (prev && prev.paras && prev.paras.length) toast(`הטיוטה הוחלפה בטקסט ${w}`, () => { P.draft = prev; save(); renderDraft(); });
+  else toast(`הטקסט ${w} יובא לטיוטה`);
 }
 
 /* ---------- העורך ---------- */
@@ -525,6 +530,7 @@ document.addEventListener('keydown', e => {                         // Ctrl+F פ
 });
 function edKey(e) {
   if (e.key === 'Escape' && FS.open) { closeFind(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.altKey && e.code === 'KeyM') { e.preventDefault(); noteHere(); return; }
   if (acState && $('#ac')) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); acState.i = (acState.i + (e.key === 'ArrowDown' ? 1 : -1) + acState.list.length) % acState.list.length; drawAC(); return; }
     if ((e.key === 'Enter' || e.key === 'Tab') && acState.i >= 0) { e.preventDefault(); chooseAC(acState.list[acState.i]); return; }
@@ -700,13 +706,14 @@ function decorateCards() {
     gut?.append(dots);
   }
   for (const k of ['t', 'c', 'o']) if (R[k].length) CSS.highlights.set('c' + k, new Highlight(...R[k]));
-  positionGut();
+  segDeco();
 }
 function positionGut() {
   lecBars();
   const gut = $('#gut'), col = $('#col'); if (!gut || !col) return;
   const base = col.getBoundingClientRect().top;
   for (const d of gut.children) { const b = $(`#ed [data-id="${d.dataset.for}"]`); if (b) d.style.top = (b.getBoundingClientRect().top - base + 6) + 'px'; }
+  segPlace();
 }
 addEventListener('resize', () => positionGut());
 

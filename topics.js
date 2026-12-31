@@ -2,7 +2,7 @@
    שלבים: 1. כל שיעור מחולק ליחידות רעיון  2. מכל היחידות של הסדרה נבנית רשימת נושאים  3. לכל נושא נכתב טיעון מתוך הפסקאות שלו.
    התוצאה ב־P.tp = {status, model, topics:[{id,name,claim}], as:{מזהה פסקה: [מזהי נושאים]}, usage}. תוצאות הביניים ברשומה __tp_… עד הסיום. */
 'use strict';
-const TOPICS_V = '2026-12-27.81';
+const TOPICS_V = '2026-12-31.82';
 const TP_BLOCK = 5000, TP_MAX = 35000;
 const tpKey = id => 'tp:' + id, tpRid = id => '__tp_' + id;
 const lecN = p => (p?.paras || []).filter(x => lecName(ptext(x))).length;
@@ -228,31 +228,33 @@ let secT; document.addEventListener('scroll', e => {               // הנושא
   });
 }, true);
 function setMode(mode, pid, topic) {
+  if (mode === 'seg') { const s = segList()[segNo()]; pid = pid || s?.paras[0]?.id; mode = 'read'; }   // קריאה במקטעים היא עכשיו העורך עצמו, עם קווי העצירה
   if (mode === 'topics' && view.mode === 'topics' && topic && secTo(topic)) { $('.proj')?.classList.remove('drawer'); return; }
   syncEd(); if (view.mode !== 'topics') lastPid = topPid() || lastPid;
   view = { mode, topic: topic ?? null }; $('.proj')?.classList.remove('drawer'); closePop();
   render(); $('#main').scrollTop = 0;
-  if (mode === 'seg' || mode === 'notes') return;
+  if (mode === 'notes') return;
   if (mode === 'topics') { if (view.topic) secTo(view.topic); } else if (pid || lastPid) rowTo(pid || lastPid);
 }
-function modeBar() {
+function modeBar() {                                                // קריאה (המקור המקורי) / מקטעים (העורך) / נושאים בסדרה
+  const nb = $('#pnotes'); if (nb && P) { const k = (P.rd?.notes || []).filter(n => (n.t || '').trim()).length; nb.classList.toggle('on', view.mode === 'notes'); $('#pncnt').textContent = k ? k : ''; }
   const col = $('#col'); if (!col || !P) return; $('#modes')?.remove();
-  const ser = isSeries(P); if (!ser && (P.cl || view.mode === 'topic')) return;   // גם רצף אחד, שאינו מחולק לשיעורים, נקרא במקטעים
+  if (view.mode === 'topic') return;
+  const ser = isSeries(P), M = [['flow', 'קריאה'], ['read', 'מקטעים']]; if (ser && !sideOpen()) M.push(['topics', 'נושאים']);
   const m = document.createElement('div'); m.id = 'modes'; m.className = 'modes';
-  m.innerHTML = `<div class="seg" role="group" aria-label="תצוגה">${[['read', 'עריכה'], ['flow', 'קריאה'], ['seg', 'במקטעים'], ['notes', 'פתקים'], ['topics', 'נושאים']].filter(([k]) => k !== 'topics' || (ser && !sideOpen())).map(([k, n]) => `<button data-v="${k}" class="${view.mode === k ? 'on' : ''}" aria-pressed="${view.mode === k}">${n}</button>`).join('')}</div>`;
-  m.onclick = e => { const k = e.target.closest('[data-v]')?.dataset.v; if (k && (k !== view.mode || view.topic)) { if (view.mode === 'seg' && P.rd && k !== 'notes') { P.rd.on = false; save(); } if (k === 'seg') lastPid = null; setMode(k); } };
+  m.innerHTML = `<div class="seg" role="group" aria-label="תצוגה">${M.map(([k, n]) => `<button data-v="${k}" class="${view.mode === k ? 'on' : ''}" aria-pressed="${view.mode === k}">${n}</button>`).join('')}</div>`;
+  m.onclick = e => { const k = e.target.closest('[data-v]')?.dataset.v; if (k && (k !== view.mode || view.topic)) setMode(k); };
   col.prepend(m); tpWide();
 }
 function tpWide() { const c = $('#col'); c?.classList.toggle('two', view.mode === 'topics' && !!$('.tpclaim') && $('#main').clientWidth >= 860); }
 addEventListener('resize', () => { if (P && $('#modes') && isSeries(P)) { const n = !!$('#modes [data-v="topics"]'); if (n === sideOpen()) render(); else tpWide(); } });
-function renderFlow() {                                             // השיעורים כסדרם, בלי סימונים, כפתורים או כרטיסים
-  let meta = false;
-  $('#col').innerHTML = `<div id="rd" class="ed rd" dir="rtl">${P.paras.filter(p => !p.del).map(p => {
-    const t = ptext(p), l = hLevel(t);
-    if (l) { meta = l === 1; return `<p class="h${l}" data-id="${p.id}">${esc(l === 1 ? uName(t) : hName(t))}</p>`; }
-    const m = meta && isMeta(t); meta = false;
-    return m ? `<p class="meta" data-id="${p.id}">${esc(t.replace(/,?\s*https?:\S+/g, ''))}</p>` : `<p class="${p.q ? 'q' : ''}" data-id="${p.id}">${p.html}</p>`;
-  }).join('')}</div>`;
+function renderFlow() {                                             // קריאה: המקור המקורי, כפי שנוצר או יצא מהניקוי. לא ניתן לעריכה
+  const O = (P.original || []).filter(o => plain(o.html || '').trim());
+  const row = o => { const tx = plain(o.html), l = o.t === 'h' ? Math.min(2, o.lvl || 1) : hLevel(tx);
+    if (l) return `<p class="h${l}">${esc(o.t === 'h' ? tx : (l === 1 ? uName(tx) : hName(tx)))}</p>`;
+    return isMeta(tx) ? `<p class="meta">${esc(tx.replace(/,?\s*https?:\S+/g, ''))}</p>` : `<p>${o.html}</p>`; };
+  $('#col').innerHTML = `<div class="orig-h">${O.length ? 'המקור כפי שהיה בהתחלה, לקריאה בלבד. השינויים שעשית נמצאים ב"מקטעים".' : 'לשיעור הזה לא נשמר מקור מקורי. מוצג הטקסט הנוכחי, לקריאה בלבד.'}</div>
+    <div id="rd" class="ed rd orig" dir="rtl">${O.length ? O.map(row).join('') : P.paras.filter(p => !p.del).map(p => row({ t: 'p', html: p.html })).join('')}</div>`;
   $('#col').onclick = null; applyPref(); modeBar();
 }
 function tpData() {                                                 // נושאים עם הפסקאות שלהם לפי הסדר בסדרה

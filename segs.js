@@ -1,7 +1,7 @@
 /* מסכת – קריאה במקטעים: שיעור שלם, מתחילתו ועד סופו, מקטע אחרי מקטע, ובסוף כל מקטע עצירה לכתיבת פתקים.
    הטקסט של השיעור לא משתנה. הכול נשמר ב־P.rd = {on, i, ends:[מזהה הפסקה האחרונה בכל מקטע], notes:[{id,pid,who,t,at}], claim}. */
 'use strict';
-const SEGS_V = '2026-12-27.81';
+const SEGS_V = '2026-12-31.82';
 const SEG_W = 1700;                                                // אורך רצוי של מקטע, במילים
 const segRows = () => P.paras.filter(p => !p.del && plain(p.html).trim());
 
@@ -180,7 +180,7 @@ function renderNotes() {
   const col = $('#col'), has = P.rd?.ends?.length; if (panes.m === 'draft') setPanes('src');
   const L = has ? notesAll() : [];
   if (!L.length && !(P.rd?.claim || '').trim()) {
-    col.innerHTML = `<div class="nt-empty"><h2>כאן יהיו כל הפתקים של הפרויקט</h2><p>כותבים אותם תוך כדי קריאה, מהאייקון שבסוף כל פסקה. כאן רואים אותם מול המקור, ומחברים אותם לשרשרות שמהן כותבים.</p><button class="btn pri" data-start>לקריאה במקטעים</button></div>`;
+    col.innerHTML = `<div class="nt-empty"><h2>כאן יהיו כל הפתקים של הפרויקט</h2><p>כותבים אותם ב"מקטעים": מסמנים מילים ולוחצים "פתק", או מהאייקון שבשוליים ליד כל פסקה, או ב־Ctrl+Alt+M. ובסוף כל מקטע – פתק על המקטע כולו. כאן רואים אותם מול המקור, ומחברים אותם לשרשרות שמהן כותבים.</p><button class="btn pri" data-start>למקטעים</button></div>`;
     col.onclick = e => { if (e.target.closest('[data-start]')) { lastPid = null; setMode('seg'); } };
     return modeBar();
   }
@@ -189,7 +189,7 @@ function renderNotes() {
   const wide = $('#main').clientWidth >= 760, src = wide && LS.get('ntSrc', true), PM = new Map(P.paras.map(p => [p.id, p]));
   const head = ({ n, i }) => n.own || !PM.get(n.pid) ? '<span class="nt-free">בלי פסקה</span><span class="sp"></span>' : `<button class="lnk" data-src>${src ? '' : 'הפסקה, '}מקטע ${i + 1}</button><span class="sp"></span>`;
   const card = (x, ch) => { const n = x.n; return `<article class="nt" data-n="${n.id}"><div class="nt-h">${ch ? '<button class="nt-g" data-grip aria-label="שינוי מקום בשרשרת: גרירה, או חצים למעלה ולמטה">⠿</button>' : ''}${head(x)}${n.free && !ch ? '<span class="nt-free">נשאר פנוי</span>' : ''}<button class="ib" data-more data-pop aria-label="אפשרויות לפתק">${ic('more')}</button></div>
-    <textarea dir="rtl" rows="1" data-t aria-label="פתק">${esc(n.t)}</textarea>
+    ${n.q ? `<blockquote class="nt-qt">${esc(n.q)}</blockquote>` : ''}<textarea dir="rtl" rows="1" data-t aria-label="פתק">${esc(n.t)}</textarea>
     ${of(n.id).map(l => { const o = by.get(l.a === n.id ? l.b : l.a).n; return `<div class="nt-l"><button data-to="${o.id}"><b>${esc(noteCut(o))}</b>${l.why ? `<small>${esc(l.why)}</small>` : ''}</button><button class="ib" data-un="${o.id}" aria-label="ביטול הקשר">×</button></div>`; }).join('')}
     <div class="nt-b"><button class="lnk nt-add" data-cont>להמשיך מכאן</button>${ch ? '' : '<button class="lnk nt-add" data-join>לצרף לשרשרת</button>'}</div></article>`; };
   const y0 = $('#ntsrc')?.scrollTop;
@@ -306,7 +306,7 @@ function segPathHTML(path) {
     ${segContHTML(path)}
     ${path.map((s, j) => { const L = `<ol>${s.L.map(row).join('')}</ol>`; return j < path.length - 1 || s.L.includes(now) ? `<h3>${s.name}</h3>${L}` : `<details><summary>${s.name} (${s.L.length} שיעורים)</summary>${L}</details>`; }).join('')}</section>`;
 }
-async function segOpen(id) { await openProject(id); if (P && view.mode !== 'seg') { lastPid = null; setMode('seg'); } $('#main').scrollTop = 0; }
+async function segOpen(id) { await openProject(id); if (P) { lastPid = null; setMode('seg'); } }
 function segPathBind(path) {
   $$('[data-rp]').forEach(b => b.onclick = () => segOpen(b.dataset.rp));
   const c = $('[data-rpcopy]'); if (c) c.onclick = async () => {
@@ -319,3 +319,92 @@ async function segNextLesson() {                                   // השיעו
   const L = path.flatMap(s => s.L), k = L.findIndex(p => p.id === P?.id); if (k < 0) return null;
   return [...L.slice(k + 1), ...L.slice(0, k)].find(p => !segFull(p)) || null;
 }
+
+
+/* ---------- מקטעים בתוך העורך: קו עצירה בסוף כל מקטע, ופתקים על פסקה ----------
+   הטקסט נשאר רצף אחד שאפשר לערוך. המקטעים מחושבים מחדש מ־P.rd.ends בכל ציור, כך שעריכה לא שוברת אותם.
+   פתק על פסקה: {pid}. פתק על המקטע כולו (מקו העצירה): {own:true, pid: הפסקה האחרונה במקטע}. ציטוט מהטקסט המסומן: n.q */
+const segIdx = pid => Math.max(0, segList().findIndex(s => s.paras.some(p => p.id === pid)));
+function segDeco() {
+  $('#sgov')?.remove(); const ed = $('#ed'), col = $('#col');
+  if (!ed || !col || view.mode !== 'read' || !P) { $('#sgcss')?.remove(); return; }
+  const r = segInit(); r.notes = r.notes.filter(n => n.t.trim() || n.q || n.id === notePopId);
+  const S = segList(), cur = segNo(), ov = document.createElement('div'); ov.id = 'sgov'; ov.className = 'sgov';
+  let css = '';
+  S.forEach((s, k) => {
+    const end = s.paras[s.paras.length - 1]; if (!end) return;
+    css += `#ed>p[data-id="${end.id}"]{margin-bottom:84px!important}`;
+    const n = segN(s), done = segDone(s);
+    ov.insertAdjacentHTML('beforeend', `<div class="sgend${done ? ' ok' : ''}${k === cur ? ' here' : ''}" data-for="${end.id}" data-k="${k}" contenteditable="false"><span class="ln"></span><b>${k === S.length - 1 ? 'סוף השיעור' : `סוף מקטע ${k + 1} מתוך ${S.length}`}</b><button class="lnk" data-sgn="${k}">${n ? segNotesT(n) + ' במקטע' : 'פתק על המקטע'}</button><button class="lnk" data-sgok="${k}">${done ? 'נקרא ✓' : 'קראתי עד כאן'}</button><span class="ln"></span></div>`);
+  });
+  const by = {}; for (const n of r.notes) if (!n.own && (n.t.trim() || n.q)) by[n.pid] = (by[n.pid] || 0) + 1;
+  for (const [pid, k] of Object.entries(by)) ov.insertAdjacentHTML('beforeend', `<button class="pnm on" data-for="${pid}" data-pnm="${pid}" title="${cntT(k, 'פתק אחד', 'פתקים')} על הפסקה" aria-label="${cntT(k, 'פתק אחד', 'פתקים')} על הפסקה">${ic('note')}${k > 1 ? `<i>${k}</i>` : ''}</button>`);
+  ov.insertAdjacentHTML('beforeend', `<button class="pnm add" id="pnh" hidden title="פתק חדש על הפסקה (Ctrl+Alt+M)" aria-label="פתק חדש על הפסקה">${ic('note')}<b>+</b></button>`);
+  let st = $('#sgcss'); if (!st) { st = document.createElement('style'); st.id = 'sgcss'; document.head.append(st); } st.textContent = css;
+  col.append(ov);
+  ov.onmousedown = e => { if (e.target.closest('button')) e.preventDefault(); };
+  ov.onclick = e => {
+    const q = x => e.target.closest(x);
+    if (q('[data-pnm]')) return notePop(q('[data-pnm]'), { pid: q('[data-pnm]').dataset.pnm });
+    if (q('#pnh')) return notePop(q('#pnh'), { pid: q('#pnh').dataset.for, add: true });
+    if (q('[data-sgn]')) return notePop(q('[data-sgn]'), { seg: +q('[data-sgn]').dataset.sgn });
+    if (q('[data-sgok]')) { const k = +q('[data-sgok]').dataset.sgok, s = S[k], id = s.paras[s.paras.length - 1].id; r.seen ||= []; const was = r.seen.includes(id);
+      if (was) r.seen = r.seen.filter(x => x !== id); else { r.seen.push(id); r.i = Math.min(S.length - 1, k + 1); if (k === S.length - 1) r.done = true; } save(); segDeco(); renderSide(); }
+  };
+  if (!ed.dataset.pnh) { ed.dataset.pnh = 1; ed.addEventListener('mousemove', e => {
+    const p = e.target.closest?.('#ed > p[data-id]'), h = $('#pnh'); if (!h) return;
+    if (!p || $(`#sgov [data-pnm="${p.dataset.id}"]`)) { h.hidden = true; return; }
+    if (h.dataset.for !== p.dataset.id) { h.dataset.for = p.dataset.id; h.hidden = false; segPlace(); } });
+    new ResizeObserver(() => segPlace()).observe(ed); }
+  segPlace(); requestAnimationFrame(segPlace);
+}
+function segPlace() {                                              // מיקום הקווים והאייקונים לפי הפסקאות (אחרי עריכה, שינוי גודל וכו')
+  const ov = $('#sgov'), col = $('#col'); if (!ov || !col) return; const base = col.getBoundingClientRect().top;
+  for (const d of ov.children) { const b = d.dataset.for && $(`#ed > p[data-id="${d.dataset.for}"]`); if (!b) { if (d.id !== 'pnh') d.hidden = true; continue; }
+    const r = b.getBoundingClientRect();
+    if (d.classList.contains('sgend')) { d.hidden = false; d.style.top = (r.bottom - base + 22) + 'px'; } else d.style.top = (r.top - base + 4) + 'px'; }
+}
+let notePopId = null;
+function notePop(anchor, o) {                                      // הפתקים של פסקה או של מקטע, בחלונית ליד המקום
+  const r = segInit(), S = segList();
+  const list = () => o.seg != null ? (segList()[o.seg]?.notes || []) : r.notes.filter(n => n.pid === o.pid && !n.own);
+  let fresh = null;
+  if (o.add || o.q || o.seg != null || !list().some(n => n.t.trim() || n.q)) {
+    const s = o.seg != null ? S[o.seg] : null;
+    fresh = { id: uid(), pid: s ? s.paras[s.paras.length - 1].id : o.pid, i: o.seg ?? segIdx(o.pid), t: '', at: Date.now() };
+    if (s) fresh.own = true; if (o.q) fresh.q = o.q; r.notes.push(fresh); notePopId = fresh.id;
+  }
+  const N = list().filter(n => n.t.trim() || n.q || n === fresh), PM = new Map(P.paras.map(p => [p.id, p]));
+  const pop = openPop(anchor, `<div class="menu npop" dir="rtl"><div class="npop-h">${o.seg != null ? `פתקים במקטע ${o.seg + 1}` : 'פתקים על הפסקה'}</div>
+    ${N.map(n => `<div class="npn" data-n="${n.id}">${o.seg != null && !n.own && PM.get(n.pid) ? `<small>על: ${esc(ptext(PM.get(n.pid)).split(/\s+/).slice(0, 8).join(' '))}…</small>` : ''}${n.q ? `<blockquote>${esc(n.q)}</blockquote>` : ''}<div class="npr"><textarea dir="rtl" rows="2" aria-label="פתק" placeholder="מה עולה כאן?">${esc(n.t)}</textarea><button class="ib" data-rm aria-label="מחיקת הפתק">×</button></div></div>`).join('')}
+    <div class="npop-f"><button class="lnk" data-add>פתק נוסף</button><span class="sp"></span><button class="lnk" data-all>לכל הפתקים</button></div></div>`);
+  const grow = t => { t.style.height = 'auto'; t.style.height = Math.min(260, t.scrollHeight + 2) + 'px'; };
+  const nOf = el => r.notes.find(n => n.id === el.closest('[data-n]')?.dataset.n);
+  $$('textarea', pop).forEach(t => { grow(t); t.oninput = () => { grow(t); const n = nOf(t); if (!n) return; n.t = t.value; n.at = Date.now(); save(); modeBar(); }; });
+  const tx = $$('textarea', pop); if (fresh) tx[tx.length - 1]?.focus(); 
+  pop.onclick = e => { e.stopPropagation(); const q = x => e.target.closest(x);
+    if (q('[data-add]')) { closePop(); return notePop(anchor, { ...o, add: true, q: null }); }
+    if (q('[data-all]')) { closePop(); notePopId = null; return setMode('notes'); }
+    if (q('[data-rm]')) { const n = nOf(q('[data-rm]')); if (!n) return; const k = r.notes.indexOf(n), ch = clone(r.chains || []), had = n.t.trim(); pnDrop(n); save(); q('[data-n]').remove(); segDeco(); modeBar();
+      if (had) toast('הפתק נמחק', () => { r.notes.splice(k, 0, n); r.chains = ch; save(); segDeco(); modeBar(); }); if (!$('[data-n]', pop)) closePop(); }
+  };
+  const cleanup = () => { notePopId = null; setTimeout(() => { if (!$('#pop.on .npop')) segDeco(); }, 0); };
+  new MutationObserver((m, obs) => { if (!$('#pop')?.classList.contains('on') || !$('#pop .npop')) { obs.disconnect(); cleanup(); } }).observe($('#pop'), { attributes: true, childList: true });
+}
+const blockOf = node => { const ed = $('#ed'); while (node && node.parentNode !== ed) node = node.parentNode; return node?.nodeType === 1 && node.dataset.id ? node : null; };
+function noteHere() {                                              // Ctrl+Alt+M, או כפתור "פתק" ליד הסימון
+  const s = getSelection(); if (!s.rangeCount || !$('#ed')?.contains(s.anchorNode)) return toast('קודם עומדים בפסקה או מסמנים בה מילים');
+  const b = blockOf(s.anchorNode); if (!b) return toast('קודם עומדים בפסקה או מסמנים בה מילים');
+  syncEd(); const q = String(s).trim().replace(/\s+/g, ' ').slice(0, 240);
+  const rect = s.getRangeAt(0).getBoundingClientRect(), r0 = rect.width || rect.height ? rect : b.getBoundingClientRect();
+  $('#pnf')?.remove(); notePop({ getBoundingClientRect: () => r0 }, { pid: b.dataset.id, add: true, q: q || null });
+}
+let pnfT; document.addEventListener('selectionchange', () => { clearTimeout(pnfT); pnfT = setTimeout(() => {      // כפתור "פתק" קטן ליד טקסט מסומן
+  const s = getSelection(), ed = $('#ed'); let f = $('#pnf');
+  if (!ed || view.mode !== 'read' || !s.rangeCount || s.isCollapsed || !ed.contains(s.anchorNode) || String(s).trim().length < 2 || $('#pop.on')) { f?.remove(); return; }
+  const rc = s.getRangeAt(0).getBoundingClientRect(); if (!rc.width) { f?.remove(); return; }
+  if (!f) { f = document.createElement('button'); f.id = 'pnf'; f.className = 'pnf'; f.innerHTML = `${ic('note')}<span>פתק</span>`; f.title = 'פתק על הטקסט המסומן (Ctrl+Alt+M)';
+    f.onmousedown = e => e.preventDefault(); f.onclick = () => noteHere(); document.body.append(f); }
+  f.style.top = Math.max(60, rc.top - 40) + 'px'; f.style.left = Math.min(innerWidth - 90, Math.max(8, rc.left + rc.width / 2 - 34)) + 'px';
+}, 180); });
+document.addEventListener('scroll', e => { if (e.target.id === 'main') $('#pnf')?.remove(); }, true);
